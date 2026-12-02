@@ -32,7 +32,7 @@ import {
 } from './movie';
 import { DEFAULT_PALETTE, extractPalette, type Palette } from './palette';
 import { BGM_VOLUME, DUCK, bgmBuffer } from './bgm';
-import { SAMPLE_RATE, type BgmChoice } from './music';
+import { SAMPLE_RATE, audioReadbackNoisy, type BgmChoice } from './music';
 import { SEASON_TINT, particles, seasonOf, type Particle, type Season } from './season';
 
 /* 思い出ムービーを動画ファイル（MP4）にする。
@@ -1562,6 +1562,8 @@ export interface ExportCaps {
   realtimeAudio: boolean;
   /** 音を入れられないときの理由など */
   audioNote?: string;
+  /** Safari の指紋採取対策で、書き出す動画の音に雑音が混ざってしまう */
+  audioNoisy: boolean;
   device: string;
 }
 
@@ -1584,6 +1586,7 @@ export async function exportCapabilities(): Promise<ExportCaps> {
     encodeAudio: aac.ok,
     realtimeAudio: canRecordRealtimeAudio(),
     audioNote: aac.ok ? undefined : aac.note,
+    audioNoisy: await audioReadbackNoisy(),
     device: deviceLabel(),
   };
 }

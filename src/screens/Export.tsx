@@ -263,6 +263,11 @@ export function Export({ query }: { query: string }) {
             </fieldset>
             {withSound && !caps && <p className="muted small">この端末で音を入れられるか確かめています…</p>}
             {audioWarning && <p className="error small export-warn">⚠ {audioWarning}</p>}
+            {withSound && caps?.audioNoisy && (
+              <p className="error small export-warn">
+                ⚠ Safariのプライバシー保護（プライベートブラウズなど）がはたらいているため、書き出す動画の音（BGM・動画の音）に雑音が混ざります。音を入れるときは、ホーム画面に追加したアプリから書き出してください。
+              </p>
+            )}
             <button className="btn primary big" onClick={start} disabled={!count || !caps || none}>
               🎬 動画を書き出す
             </button>

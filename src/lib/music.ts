@@ -52,7 +52,8 @@ export const SAMPLE_RATE = 48000;
 /** 作曲するときの細かさ。高い音を抑えた音楽なので、少し粗くても聞き分けられず、作るのが速くなる */
 const MUSIC_RATE = 32000;
 /** 曲の作り方を変えたら上げる（端末に保存した曲を作り直すため） */
-const MUSIC_VERSION = 5;
+/** 6：雑音が混ざった曲が保存されていることがあるので、作り直す */
+const MUSIC_VERSION = 6;
 /** どの曲もこの音量（RMS）にそろえる。控えめにして、動画の音や声のじゃまをしない */
 const TARGET_RMS_DB = -28;
 const PEAK_MAX = 0.6;
@@ -886,13 +887,42 @@ export function renderLoop(mood: BgmMood, _sampleRate = SAMPLE_RATE): Promise<Au
   return p;
 }
 
+/**
+ * 曲ごとの音量合わせの値。下の「読み取らない作り方」のときに使う。
+ * （ふつうの作り方で、できた曲の音量を測って決めた値。曲の作り方を変えたら測り直す）
+ */
+const MOOD_GAIN: Record<BgmMood, number> = { calm: 1.694, warm: 0.75, dream: 0.626, nature: 0.702, waku: 0.776, koro: 0.55, pyon: 0.608 };
+
+let noisyCheck: Promise<boolean> | null = null;
+/**
+ * Safari の「指紋採取（フィンガープリント）対策」がはたらいていて、計算で作った音を読み取ると雑音が混ざる状態か。
+ * iPhone のプライベートブラウズでは、はじめからこの対策がオンになっている（設定ですべてのページに広げることもできる）。
+ * 何も鳴らさない（無音の）音を作って読み取り、0 以外が混ざっていれば対策がはたらいている。
+ */
+export function audioReadbackNoisy(): Promise<boolean> {
+  noisyCheck ??= (async () => {
+    // 動作確認用：対策がはたらいている端末と同じ動きにする
+    if ((globalThis as { __meguruForceNoisyAudio?: boolean }).__meguruForceNoisyAudio) return true;
+    try {
+      const ctx = new OfflineAudioContext(1, 512, 44100);
+      const buf = await ctx.startRendering();
+      return buf.getChannelData(0).some((v) => v !== 0);
+    } catch {
+      return false;
+    }
+  })();
+  return noisyCheck;
+}
+
 async function compose(mood: BgmMood): Promise<AudioBuffer> {
+  const noisy = await audioReadbackNoisy();
   for (const rate of [MUSIC_RATE, 44100]) {
     try {
       const L = loopSeconds(mood);
       const frames = Math.ceil(L * rate);
       const tail = Math.ceil((SONGS[mood].reverbSec + 5) * rate);
-      return await finish(mood, new OfflineAudioContext(2, frames + tail, rate), frames, tail);
+      const ctx = new OfflineAudioContext(2, frames + tail, rate);
+      return noisy ? await finishWithoutReading(mood, ctx, frames) : await finish(mood, ctx, frames, tail);
     } catch (e) {
       // 古い端末では決まった細かさしか使えないことがある
       if (rate === 44100) throw e;
@@ -901,7 +931,8 @@ async function compose(mood: BgmMood): Promise<AudioBuffer> {
   throw new Error('BGMを作れませんでした');
 }
 
-async function finish(mood: BgmMood, ctx: OfflineAudioContext, frames: number, tail: number): Promise<AudioBuffer> {
+/** 曲の演奏と、仕上げの音作り（高い音を抑える・残響）。gain：全体の音量 */
+function setupAndPerform(mood: BgmMood, ctx: OfflineAudioContext, gain = 1) {
   const song = SONGS[mood];
   // 仕上げ：高い音域を抑える（ローパス）＋高音をさらに少し下げる
   const lp = ctx.createBiquadFilter();
@@ -917,6 +948,7 @@ async function finish(mood: BgmMood, ctx: OfflineAudioContext, frames: number, t
   hp.type = 'highpass';
   hp.frequency.value = 55;
   const master = ctx.createGain();
+  master.gain.value = gain;
   master.connect(hp).connect(lp).connect(shelf).connect(ctx.destination);
   const dry = ctx.createGain();
   dry.gain.value = 0.85;
@@ -927,6 +959,31 @@ async function finish(mood: BgmMood, ctx: OfflineAudioContext, frames: number, t
   wet.gain.value = song.wet;
   wet.connect(rev).connect(master);
   perform(ctx, dry, wet, mood);
+}
+
+/**
+ * Safari の指紋採取対策がはたらいているときの作り方：できた音を一度も読み取らない。
+ * 音量は前もって測った値でそろえ、はみ出した余韻は、もう一度「演奏し直す」ことで曲の頭に重ねる。
+ * （読み取らないので、端末に保存して使い回すことはしない。開くたびに作る）
+ */
+async function finishWithoutReading(mood: BgmMood, ctx: OfflineAudioContext, frames: number): Promise<AudioBuffer> {
+  setupAndPerform(mood, ctx, MOOD_GAIN[mood]);
+  const all = await ctx.startRendering();
+  const fold = new OfflineAudioContext(2, frames, ctx.sampleRate);
+  const head = fold.createBufferSource();
+  head.buffer = all;
+  head.connect(fold.destination);
+  head.start(0);
+  // 曲の終わりからはみ出した余韻を、曲の頭に重ねる
+  const tail = fold.createBufferSource();
+  tail.buffer = all;
+  tail.connect(fold.destination);
+  tail.start(0, frames / ctx.sampleRate);
+  return fold.startRendering();
+}
+
+async function finish(mood: BgmMood, ctx: OfflineAudioContext, frames: number, tail: number): Promise<AudioBuffer> {
+  setupAndPerform(mood, ctx);
   const all = await ctx.startRendering();
   const out = ctx.createBuffer(2, frames, ctx.sampleRate);
   const chans: Float32Array<ArrayBuffer>[] = [];
