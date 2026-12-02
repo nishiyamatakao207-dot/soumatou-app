@@ -11,7 +11,6 @@ import { AddFeeling } from './screens/AddFeeling';
 import { Settings } from './screens/Settings';
 import { Letter } from './screens/Letter';
 import { Backup } from './screens/Backup';
-import { VoiceCheck } from './screens/VoiceCheck';
 import { readSetting } from './lib/settings';
 import { DIGEST_AGAIN_MS, digestAvailable } from './lib/digest';
 import { shouldAnnounce } from './lib/onThisDay';
@@ -77,7 +76,7 @@ function renderRoute(route: ReturnType<typeof useRoute>) {
         </>
       );
     case 'new':
-      return <Editor key={route.voice ? 'voice' : route.keyboard ? 'kb' : 'new'} voice={route.voice} keyboard={route.keyboard} />;
+      return <Editor key={route.keyboard ? 'kb' : 'new'} keyboard={route.keyboard} />;
     case 'feel':
       return <AddFeeling id={route.id} />;
     case 'edit':
@@ -92,8 +91,6 @@ function renderRoute(route: ReturnType<typeof useRoute>) {
       return <Settings />;
     case 'backup':
       return <Backup />;
-    case 'voicecheck':
-      return <VoiceCheck />;
     case 'letter':
       return <Letter key={route.id} id={route.id} />;
     default:

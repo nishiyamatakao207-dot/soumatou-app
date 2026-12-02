@@ -81,30 +81,6 @@ export function releaseAudioOutput() {
   if (keepAliveUsers === 0) keepAlive?.pause();
 }
 
-/**
- * マイクを使う前に呼ぶ：音楽用の設定（再生だけのモード）をやめ、無音の音声も止める。
- * iPhone は「再生だけのモード」のままだと、マイクを渡してくれないことがある。
- */
-export function prepareForMicrophone(): string {
-  try {
-    keepAlive?.pause();
-  } catch {
-    /* 止まっている */
-  }
-  keepAliveUsers = 0;
-  const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-  if (!s) return 'audioSessionなし';
-  const before = s.type;
-  // 「マイク用」を自分で決めず、ブラウザに任せる（auto）。自分で決めても、2回目以降に
-  // 「マイクの音が止められている（Source is muted）」となるのは直らなかったため
-  try {
-    s.type = 'auto';
-  } catch {
-    /* 変えられない */
-  }
-  return `audioSession ${before}→${s.type}`;
-}
-
 /** iPhone のマナーモード（消音スイッチ）中でも音が出るようにお願いする（対応している iOS のみ） */
 export function preferPlaybackAudio() {
   const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
@@ -135,23 +111,6 @@ export function createExportAudioContext(): AudioContext | undefined {
  * iPhone では、ボタンを押したその場で音を「起こす」必要があるので、
  * new したらすぐ（同じタップの中で）unlock() を呼ぶ。
  */
-const players = new Set<BgmPlayer>();
-
-/**
- * 声で入力する前に呼ぶ：鳴っている BGM・動画・音をすべて止める。
- * 再生画面（今日のひとめぐりなど）にも知らせて、一時停止にしてもらう。止めた数を返す。
- */
-export function pauseAllMedia(): number {
-  let n = 0;
-  for (const p of players) if (p.state === 'running') (p.pause(), n++);
-  document.querySelectorAll('video, audio').forEach((m) => {
-    const el = m as HTMLMediaElement;
-    if (!el.paused) (el.pause(), n++);
-  });
-  window.dispatchEvent(new Event('meguru-pause-media'));
-  return n;
-}
-
 export class BgmPlayer {
   private ctx: AudioContext;
   private gain: GainNode;
@@ -175,7 +134,6 @@ export class BgmPlayer {
     this.gain.connect(this.ctx.destination);
     this.clipGain = this.ctx.createGain();
     this.clipGain.connect(this.ctx.destination);
-    players.add(this);
   }
 
   unlock() {
@@ -273,7 +231,6 @@ export class BgmPlayer {
   }
 
   dispose() {
-    players.delete(this);
     if (!this.stopped) releaseAudioOutput();
     this.stopped = true;
     try {

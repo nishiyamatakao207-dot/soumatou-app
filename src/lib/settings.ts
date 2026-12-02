@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { migrateBgm, type BgmChoice } from './music';
 import type { PhotoShape } from './shape';
 import type { ExportMode, ExportQuality } from './exporter';
-import type { VoiceMethod } from './voiceMethod';
 
 /* アプリの設定（この端末だけに保存） */
 
@@ -27,8 +26,6 @@ export interface Settings {
   exportMode: ExportMode;
   /** 動画の書き出し：動画素材の元の音（子どもの声など）を入れる */
   exportVideoSound: boolean;
-  /** 「声で入力」のやり方（auto：アプリの音声認識、だめならキーボードの音声入力） */
-  voiceMethod: VoiceMethod;
   /** 写真1枚の表示時間（秒） */
   photoSec: number;
   /** 字幕が長い写真は、自動で表示時間を延ばす */
@@ -37,7 +34,7 @@ export interface Settings {
   videoCompress: boolean;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, voiceMethod: 'auto', photoSec: 7, autoLongCaption: true, videoCompress: true };
+const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

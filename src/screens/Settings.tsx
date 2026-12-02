@@ -3,6 +3,7 @@ import { BgmPicker } from '../components/BgmPicker';
 import { ShapePicker } from '../components/ShapePicker';
 import { PhotoTimePicker } from '../components/PhotoTimePicker';
 import { StorageCard } from '../components/StorageCard';
+import { MIC_HINT_TIMES, resetMicHint } from '../lib/micHint';
 import { digestAvailable } from '../lib/digest';
 import { useSetting } from '../lib/settings';
 import { navigate } from '../router';
@@ -14,7 +15,7 @@ export function Settings() {
   const [dailyDigest, setDailyDigest] = useSetting('dailyDigest');
   const [showDate, setShowDate] = useSetting('showDate');
   const [onThisDay, setOnThisDay] = useSetting('onThisDay');
-  const [voiceMethod, setVoiceMethod] = useSetting('voiceMethod');
+  const [hintReset, setHintReset] = useState(false);
   const [videoCompress, setVideoCompress] = useSetting('videoCompress');
   const [canDigest, setCanDigest] = useState(false);
   const last = lastBackupAt();
@@ -73,32 +74,13 @@ export function Settings() {
           <BgmPicker />
         </section>
         <section className="setting">
-          <fieldset className="choice bare">
-            <legend>
-              <strong>「声で入力」のやり方</strong>
-            </legend>
-            {(
-              [
-                ['auto', 'おまかせ（おすすめ）', 'アプリの音声認識を使います。iPhoneでうまくいかなかったら、その日はキーボードの音声入力に切り替えます'],
-                ['app', 'アプリの音声認識', 'ボタンを押すとすぐ聞き始めます。iPhoneでは、続けて使うと反応しなくなることがあります'],
-                ['keyboard', 'キーボードの音声入力', 'ボタンを押すとキーボードが出るので、🎤を押して話します。iPhone本体の機能なので、何回続けても安定して使えます'],
-              ] as const
-            ).map(([v, label, note]) => (
-              <label key={v} className="choice-row">
-                <input type="radio" name="voiceMethod" checked={voiceMethod === v} onChange={() => setVoiceMethod(v)} />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{note}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        </section>
-        <section className="setting">
-          <div className="setting-row" onClick={() => navigate('/voicecheck')} role="button" tabIndex={0}>
+          <div className="setting-row" role="button" tabIndex={0} onClick={() => (resetMicHint(), setHintReset(true))}>
             <span>
-              <strong>音声入力の診断</strong>
-              <small>声で入力できないときに、原因を調べるための画面です</small>
+              <strong>「声で入力」の案内をもう一度出す</strong>
+              <small>
+                「声で入力」は、iPhoneのキーボードの🎤（音声入力）を使います。はじめの{MIC_HINT_TIMES}回だけ出る「キーボードの🎤を押して話してください」の案内を、また出します。
+                {hintReset && ' ✓ 次から出します'}
+              </small>
             </span>
             <span className="chev">›</span>
           </div>

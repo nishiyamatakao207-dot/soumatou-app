@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | { name: 'timeline'; query: string }
-  | { name: 'new'; voice: boolean; keyboard: boolean }
+  | { name: 'new'; keyboard: boolean }
   | { name: 'feel'; id: string }
   | { name: 'edit'; id: string }
   | { name: 'play'; query: string }
@@ -14,7 +14,6 @@ export type Route =
   | { name: 'letter'; id: string }
   | { name: 'settings' }
   | { name: 'backup' }
-  | { name: 'voicecheck' }
   | { name: 'guide'; a2hs: boolean };
 
 export function parseRoute(hash: string): Route {
@@ -22,7 +21,8 @@ export function parseRoute(hash: string): Route {
   const seg = path.split('/').filter(Boolean);
   if (seg[0] === 'new') {
     const q = new URLSearchParams(query);
-    return { name: 'new', voice: q.get('voice') === '1', keyboard: q.get('kb') === '1' };
+    // voice=1 は前の版の「声で入力」（今はキーボードの音声入力にそろえた）
+    return { name: 'new', keyboard: q.get('kb') === '1' || q.get('voice') === '1' };
   }
   if (seg[0] === 'feel' && seg[1]) return { name: 'feel', id: decodeURIComponent(seg[1]) };
   if (seg[0] === 'edit' && seg[1]) return { name: 'edit', id: decodeURIComponent(seg[1]) };
@@ -32,7 +32,6 @@ export function parseRoute(hash: string): Route {
   if (seg[0] === 'letter' && seg[1]) return { name: 'letter', id: decodeURIComponent(seg[1]) };
   if (seg[0] === 'settings') return { name: 'settings' };
   if (seg[0] === 'backup') return { name: 'backup' };
-  if (seg[0] === 'voicecheck') return { name: 'voicecheck' };
   if (seg[0] === 'guide') return { name: 'guide', a2hs: new URLSearchParams(query).get('step') === 'a2hs' };
   return { name: 'timeline', query };
 }

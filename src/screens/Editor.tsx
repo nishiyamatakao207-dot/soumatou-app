@@ -9,25 +9,27 @@ import { importFile, isVideoFile } from '../lib/media';
 import { formatBytes, lowSpace } from '../lib/storage';
 import { readSetting } from '../lib/settings';
 import { realMemoryCount } from '../lib/sample';
-import { VoiceError, VoiceText } from '../components/VoiceText';
-import { switchToKeyboardVoice } from '../lib/voiceMethod';
+import { VoiceText } from '../components/VoiceText';
+import { clearDraft, loadDraft, saveDraft } from '../lib/draft';
 import { toLocalInput } from '../lib/format';
 import { FeelingChips, appendWord } from '../components/FeelingChips';
 import { useSetting } from '../lib/settings';
-import { startVoice, stopVoice, useVoiceSession, voiceSupported } from '../lib/voiceSession';
 
 
-const joinSpeech = (t: string, chunk: string) => (t ? `${t}${/[。！？\s]$/.test(t) ? '' : '。'}` : '') + chunk.trim();
 
 /**
  * 記録の作成・編集。
- * voice：一覧の「声で入力」から来たとき（録音はもう始まっている）
+ * keyboard：一覧の「声で入力」から来たとき（気持ちの欄にキーボードを出して、🎤で話してもらう）
  */
-export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; keyboard?: boolean }) {
+export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
   /** キーボードの音声入力で、気持ちの欄を最初に出す（一覧の「声で入力」から来たとき・途中で切り替えたとき） */
   const [kb] = useState(!!keyboard);
-  /** 声で入力に失敗して、キーボードの音声入力に切り替えた */
-  const [voiceOff, setVoiceOff] = useState(false);
+  /** 書きかけを取っておく場所（新しい記録／この記録） */
+  const draftKey = id ? `edit:${id}` : 'new';
+  /** 書きかけを戻したことの知らせ */
+  const [restored, setRestored] = useState(false);
+  /** 書きかけを戻すまでは、取っておかない（空で上書きしないように） */
+  const draftReady = useRef(false);
   const [lastTags, setLastTags] = useSetting('lastTags');
   const [memory, setMemory] = useState<Memory>();
   const [media, setMedia] = useState<MediaDraft[]>([]);
@@ -36,7 +38,6 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
   const [tags, setTags] = useState<string[]>(() => (id ? [] : lastTags));
   const presetTags = !id && lastTags.length > 0;
   // 「声で入力」：一覧のボタンで始めた録音の言葉を、気持ちの欄に入れていく
-  const vs = useVoiceSession((chunk) => voice && setText((t) => joinSpeech(t, chunk)));
   const [date, setDate] = useState(() => Date.now());
   /** 日付を自分で変えたら、写真の撮影日で上書きしない */
   const [dateTouched, setDateTouched] = useState(false);
@@ -50,6 +51,13 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
   useEffect(() => {
     lowSpace().then(setSpaceLeft);
   }, []);
+  // 書きかけの言葉を取っておく（保存し忘れても消えないように）
+  useEffect(() => {
+    if (!draftReady.current) return;
+    const t = setTimeout(() => draftReady.current && saveDraft(draftKey, { text, captions: Object.fromEntries(media.map((m) => [m.id, m.caption ?? ''])) }), 400);
+    return () => clearTimeout(t);
+  }, [text, media, draftKey]);
+
   /** はじめての記録（サンプル以外にまだ記録がない）：細かい設定はたたんでおく */
   const [firstRecord, setFirstRecord] = useState(false);
   useEffect(() => {
@@ -69,7 +77,16 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
 
   useEffect(() => {
     listTags().then(setKnownTags);
-    if (!id) return;
+    if (!id) {
+      // 新しい記録：前に書きかけて保存しなかった言葉があれば戻す
+      const d = loadDraft('new');
+      if (d?.text.trim()) {
+        setText(d.text);
+        setRestored(true);
+      }
+      draftReady.current = true;
+      return;
+    }
     (async () => {
       const m = await getMemory(id);
       if (!m) return history.back();
@@ -80,7 +97,15 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
       setTags(m.tags);
       setDate(m.date);
       setDateTouched(true);
-      setMedia(await getMediaFor(m));
+      const list = await getMediaFor(m);
+      // この記録で書きかけて保存しなかった言葉があれば戻す（保存したあとの書きかけだけ）
+      const d = loadDraft(`edit:${m.id}`);
+      if (d && d.at > m.updatedAt) {
+        setText(d.text);
+        setMedia(list.map((x) => (d.captions[x.id] != null ? { ...x, caption: d.captions[x.id] } : x)));
+        setRestored(true);
+      } else setMedia(list);
+      draftReady.current = true;
     })();
   }, [id]);
 
@@ -164,6 +189,9 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
           ...(!x.takenAt || x.dateSource === 'memory' ? { takenAt: date, dateSource: 'memory' as const } : {}),
         })),
       );
+      // 保存できたので、書きかけは捨てる
+      draftReady.current = false;
+      clearDraft(draftKey);
       history.back();
     } catch (e) {
       setBusy(false);
@@ -180,6 +208,8 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
   async function remove() {
     if (!memory) return;
     await deleteMemory(memory.id);
+    draftReady.current = false;
+    clearDraft(draftKey);
     history.back();
   }
 
@@ -202,7 +232,7 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
         <button className="btn ghost" onClick={() => history.back()}>
           キャンセル
         </button>
-        <h1 className="title">{memory ? '思い出を編集' : voice || kb ? '声で入力' : '思い出を記録'}</h1>
+        <h1 className="title">{memory ? '思い出を編集' : kb ? '声で入力' : '思い出を記録'}</h1>
         <button className="btn primary" disabled={!canSave || (isLetter && !letterOk)} onClick={() => (isLetter ? setConfirmSeal(true) : save())}>
           保存
         </button>
@@ -241,51 +271,25 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
         {kb && !memory && (
           <section>
             <h2 className="label">その時の気持ち</h2>
-            <VoiceText keyboardNow value={text} onChange={setText} rows={4} placeholder="一言でOK。写真・動画はこのあと選べます" />
+            <VoiceText keyboardNow value={text} onChange={setText} rows={5} placeholder="一言でOK。写真・動画はこのあと選べます" />
           </section>
         )}
-        {voiceOff && <p className="keyboard-hint">下の「その時の気持ち」で、キーボードの🎤を押して話してください</p>}
-        {voice && !kb && !voiceOff && (
-          <section className={`voice-panel ${vs.listening ? 'rec' : ''}`} aria-live="polite">
-            <div className="voice-orb" aria-hidden="true">🎙</div>
-            {vs.listening ? (
-              <>
-                <p className="voice-lead">聞いています。どうぞ話してください</p>
-                <p className="voice-live">
-                  {text}
-                  <span className="muted">{vs.interim}</span>
-                </p>
-                <button type="button" className="btn big" onClick={stopVoice}>
-                  ■ 話し終わった
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="voice-lead">
-                  {text ? '文字にしました。写真・動画はこのあと選べます。' : vs.error ? '' : '話した言葉が文字になります'}
-                </p>
-                {text && <p className="voice-live">{text}</p>}
-                {voiceSupported() && (
-                  <button type="button" className="btn big" onClick={() => startVoice()}>
-                    🎙 {text ? '続けて話す' : '話す'}
-                  </button>
-                )}
-              </>
-            )}
-            {vs.error && (
-              <VoiceError
-                message={vs.error}
-                onKeyboard={() => {
-                  switchToKeyboardVoice();
-                  // 下の気持ちの欄にキーボードを出す（このタップの中で：iPhone はそうしないとキーボードが出ない）
-                  const el = document.querySelector<HTMLTextAreaElement>('#feeling-text textarea');
-                  el?.focus();
-                  el?.scrollIntoView({ block: 'center' });
-                  setVoiceOff(true);
-                }}
-              />
-            )}
-          </section>
+        {restored && (
+          <p className="draft-note">
+            前に書きかけて保存していなかった言葉を戻しました。
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setText(memory?.text ?? '');
+                if (memory) getMediaFor(memory).then(setMedia);
+                clearDraft(draftKey);
+                setRestored(false);
+              }}
+            >
+              戻さない
+            </button>
+          </p>
         )}
         <section>
           <h2 className="label">写真・動画</h2>
@@ -383,7 +387,7 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
           {!(kb && !memory) && (
             <>
               <h2 className="label">その時の気持ち</h2>
-              <VoiceText keyboardNow={voiceOff} value={text} onChange={setText} rows={3} placeholder="一言でOK。写真だけ先に保存して、あとから足すこともできます" />
+              <VoiceText value={text} onChange={setText} rows={4} placeholder="一言でOK。写真だけ先に保存して、あとから足すこともできます" />
             </>
           )}
           <FeelingChips onPick={(w) => setText((t) => appendWord(t, w))} />

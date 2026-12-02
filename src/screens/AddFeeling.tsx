@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getMediaFor, getMemory, updateMemoryText } from '../data/repository';
 import type { MediaItem, Memory } from '../data/types';
 import { Thumb } from '../components/Thumb';
 import { VoiceText } from '../components/VoiceText';
 import { FeelingChips, appendWord } from '../components/FeelingChips';
 import { formatDate } from '../lib/format';
+import { clearDraft, loadDraft, saveDraft } from '../lib/draft';
 
 /** 写真だけで保存した記録に、あとから気持ちを足す画面（声でも文字でも） */
 export function AddFeeling({ id }: { id: string }) {
@@ -18,14 +19,26 @@ export function AddFeeling({ id }: { id: string }) {
       const m = await getMemory(id);
       if (!m) return history.back();
       setMemory(m);
-      setText(m.text);
+      // 書きかけて保存していなかった言葉があれば戻す
+      const d = loadDraft(`feel:${id}`);
+      setText(d && d.at > m.updatedAt ? d.text : m.text);
       setMedia(await getMediaFor(m));
+      ready.current = true;
     })();
   }, [id]);
+  // 書きかけの言葉を取っておく（保存し忘れても消えないように）
+  const ready = useRef(false);
+  useEffect(() => {
+    if (!ready.current) return;
+    const t = setTimeout(() => ready.current && saveDraft(`feel:${id}`, { text, captions: {} }), 400);
+    return () => clearTimeout(t);
+  }, [text, id]);
 
   async function save() {
     setBusy(true);
     await updateMemoryText(id, text.trim());
+    ready.current = false;
+    clearDraft(`feel:${id}`);
     history.back();
   }
 
@@ -51,7 +64,7 @@ export function AddFeeling({ id }: { id: string }) {
         )}
         <section>
           <h2 className="label">その時の気持ち</h2>
-          <VoiceText value={text} onChange={setText} rows={4} placeholder="一言でOK（例：うれしかった！）" />
+          <VoiceText value={text} onChange={setText} rows={5} placeholder="一言でOK（例：うれしかった！）" />
           <FeelingChips onPick={(w) => setText((t) => appendWord(t, w))} />
         </section>
       </main>

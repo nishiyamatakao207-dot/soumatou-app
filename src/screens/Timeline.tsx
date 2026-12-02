@@ -4,8 +4,6 @@ import { FilterBar } from '../components/FilterBar';
 import { describeFilter, filterFromQuery, filterToQuery, toMemoryFilter, type FilterState } from '../lib/filter';
 import { groupByMonth, monthKeyOf, monthLabel, toEntries, type Entry } from '../lib/entries';
 import { navigate } from '../router';
-import { startVoice } from '../lib/voiceSession';
-import { keyboardVoiceNow } from '../lib/voiceMethod';
 import { StarSky } from '../components/StarSky';
 import { OnThisDayCard } from '../components/OnThisDayCard';
 import { LetterShelf } from '../components/LetterShelf';
@@ -135,17 +133,15 @@ export function Timeline({ query }: { query: string }) {
     };
   }, [groups, view]);
 
-  /** 「声で入力」：iPhone ではこのタップの中で録音を始める必要がある */
+  /**
+   * 「声で入力」：iPhone のキーボードの音声入力を使う。
+   * iPhone は、タップしたその場でないとキーボードを出せないので、ここで見えない入力欄にキーボードを出しておき、
+   * 次の画面の気持ちの欄へ引き継ぐ
+   */
   const kbInput = useRef<HTMLInputElement>(null);
   const recordVoice = () => {
-    if (keyboardVoiceNow()) {
-      // キーボードの音声入力：このタップの中でキーボードを出しておき、次の画面の入力欄へ引き継ぐ
-      kbInput.current?.focus();
-      navigate('/new?kb=1');
-      return;
-    }
-    startVoice();
-    navigate('/new?voice=1');
+    kbInput.current?.focus();
+    navigate('/new?kb=1');
   };
 
   const hasFilter = filter.tags.length > 0 || filter.period !== 'all' || searching;
