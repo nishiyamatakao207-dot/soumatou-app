@@ -102,6 +102,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   /** 一時停止を除いて進む時計（写真の動きに使う）と、フェードで消えていく前の写真の進み具合 */
   const playMs = useRef(0);
   const leave = useRef<{ key: string; p0: number; ms: number; dwell: number } | null>(null);
+  /** 今の写真の key。切り替えと同じ瞬間に変える（画面の描き直しを待たない） */
+  const curKey = useRef<string | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
@@ -123,14 +125,13 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   /** その写真の表示時間のうち、今の割合（今の写真は時計から、消えていく前の写真は消え始めたところから続けて） */
   const progressOf = useCallback(
     (key: string) => () => {
-      const s = slides?.[cur];
       const c = clock.current;
-      if (s?.key === key) return c.dwell ? c.t / c.dwell : 0;
+      if ((curKey.current ?? slides?.[0]?.key) === key) return c.dwell ? c.t / c.dwell : 0;
       const l = leave.current;
       if (l?.key === key) return l.p0 + (playMs.current - l.ms) / (l.dwell || 1);
       return 0;
     },
-    [slides, cur],
+    [slides],
   );
 
   // アプリが裏に回ったら、一時停止する（演出も止まる）
@@ -153,6 +154,9 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
       if (!slides || n < 0 || n >= slides.length) return;
       const c = clock.current;
       if (slides[cur]) leave.current = { key: slides[cur].key, p0: c.dwell ? c.t / c.dwell : 0, ms: playMs.current, dwell: c.dwell };
+      // 時計を次の写真の 0 秒に戻すのと同じ瞬間に、「今の写真」も切り替える。
+      // （前は画面の描き直しを待っていたので、その間、前の写真が戻った時計を読んで、ズームが始めの大きさに戻っていた＝ビクッ）
+      curKey.current = slides[n].key;
       setPrev(cur);
       setCur(n);
       setBgs((b) => [...b.filter((x) => x !== n).slice(-1), n]);
@@ -317,6 +321,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
     setCur(0);
     setBgs([0]);
     clock.current = { t: 0, dwell: dwellFor(0), leaving: false };
+    curKey.current = slides?.[0]?.key ?? null;
+    leave.current = null;
     setPaused(false);
     setFinished(false);
   };
@@ -415,28 +421,36 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
           </div>
         )}
 
-        {prev !== null && slides[prev] && (
-          <SlideView key={slides[prev].key} slide={slides[prev]} index={prev} vw={vw} vh={vh} leaving playing={false} muted showDate={showDate} ago={!!filter.day} shape={shape} motion={motions.get(slides[prev].key)} getProgress={progressOf(slides[prev].key)} />
-        )}
-        <SlideView
-          key={current.key}
-          slide={current}
-          index={cur}
-          vw={vw}
-          vh={vh}
-          leaving={finished}
-          playing={!paused && !finished}
-          muted={muted || clipBuf !== null}
-          onVideo={setCurVideo}
-          motion={motions.get(current.key)}
-          getProgress={progressOf(current.key)}
-          showDate={showDate}
-          ago={!!filter.day}
-          shape={shape}
-          onImage={onPalette}
-          onVideoDuration={onVideoDuration}
-          onVideoEnded={onVideoEnded}
-        />
+        {/* 消えていく写真と今の写真を、同じ並びの中に key つきで置く。
+            こうすると、今の写真が「消えていく写真」になっても部品が作り直されず、
+            漂い・字幕・ズームがそのまま続く（作り直すと、画像の読み込み直しと動きのやり直しで「ビクッ」となる） */}
+        {[...new Set([prev, cur])]
+          .filter((n): n is number => n !== null && !!slides[n])
+          .map((n) => {
+            const isCur = n === cur;
+            const sl = slides[n];
+            return (
+              <SlideView
+                key={sl.key}
+                slide={sl}
+                index={n}
+                vw={vw}
+                vh={vh}
+                leaving={isCur ? finished : true}
+                playing={isCur && !paused && !finished}
+                muted={!isCur || muted || clipBuf !== null}
+                onVideo={isCur ? setCurVideo : undefined}
+                motion={motions.get(sl.key)}
+                getProgress={progressOf(sl.key)}
+                showDate={showDate}
+                ago={!!filter.day}
+                shape={shape}
+                onImage={isCur ? onPalette : undefined}
+                onVideoDuration={isCur ? onVideoDuration : undefined}
+                onVideoEnded={isCur ? onVideoEnded : undefined}
+              />
+            );
+          })}
 
         {paused && !finished && <div className="pause-mark">❚❚</div>}
         {bgmStatus && <div className="bgm-status">{bgmStatus}</div>}

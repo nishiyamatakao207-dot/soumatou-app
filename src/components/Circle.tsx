@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { drawShaped, shapedDrawer, type PhotoShape } from '../lib/shape';
-import { zoomAt, type Motion } from '../lib/motion';
+import { frameAt, type Motion } from '../lib/motion';
 
 /* 写真・動画を丸く切り抜き、ふちを外へ向かってふんわり透明にする。
  * ブラウザのマスク機能は機種差があるため、キャンバスに自分で描く。 */
@@ -42,7 +42,8 @@ export function CircleImage({
       const c = ref.current;
       const ctx = c?.getContext('2d');
       if (cancelled || !c || !ctx || !img.naturalWidth) return;
-      const size = pixelSize(diameter);
+      // 動く写真は、拡大しても粗く見えないよう、画面の細かさいっぱい（最大3倍）で描く
+      const size = moving ? Math.round(diameter * Math.min(3, window.devicePixelRatio || 1)) : pixelSize(diameter);
       c.width = c.height = size;
       onLoadRef.current?.(img);
       if (!moving) {
@@ -51,13 +52,15 @@ export function CircleImage({
       }
       // 枠の中の写真だけを、毎コマ少しずつ拡大・縮小する（台紙・型紙は最初に1回だけ作る）
       const draw = shapedDrawer(img, img.naturalWidth, img.naturalHeight, size, shape, shapeKey);
-      let last = -1;
+      let last = '';
       const tick = () => {
         if (cancelled) return;
-        const z = zoomAt(motion, progressRef.current?.() ?? 0);
-        if (Math.abs(z - last) > 0.0001) {
-          draw(ctx, z);
-          last = z;
+        // 毎コマ、その写真の表示時間のうち今の割合から、倍率とずれを計算する（止まらず、なめらかに）
+        const f = frameAt(motion, progressRef.current?.() ?? 0);
+        const sig = `${f.zoom.toFixed(5)}|${f.ox.toFixed(5)}|${f.oy.toFixed(5)}`;
+        if (sig !== last) {
+          draw(ctx, f.zoom, f.ox, f.oy);
+          last = sig;
         }
         raf = requestAnimationFrame(tick);
       };

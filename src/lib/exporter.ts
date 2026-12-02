@@ -36,7 +36,7 @@ import { BGM_VOLUME, DUCK, bgmBuffer } from './bgm';
 import { SAMPLE_RATE, audioReadbackNoisy, type BgmChoice } from './music';
 import { SEASON_TINT, type Season } from './season';
 import { ACCENT_SEASON, accentAlpha, accentFor, accentShow, type AccentDot, type SeasonMode } from './seasonAccent';
-import { effectiveMotion, planMotions, zoomAt, type Motion } from './motion';
+import { effectiveMotion, frameAt, planMotions, type Motion } from './motion';
 
 /* 思い出ムービーを動画ファイル（MP4）にする。
  *
@@ -263,9 +263,9 @@ interface Prepared {
   /** 選んだ形に切り抜いた写真（写真のとき） */
   shaped?: HTMLCanvasElement;
   /** 写真の動き：枠の中の写真だけを拡大して描き直す係と、その動き */
-  drawer?: (ctx: CanvasRenderingContext2D, zoom: number) => void;
+  drawer?: (ctx: CanvasRenderingContext2D, zoom: number, ox: number, oy: number) => void;
   motion?: Motion;
-  lastZoom?: number;
+  lastFrame?: string;
   /** 季節の光（出すときだけ） */
   accent?: { dots: AccentDot[] } | null;
   /** 写真のない記録・見つからない写真：丸い淡い光と文字 */
@@ -730,7 +730,7 @@ async function prepare(
         const sctx = shaped.getContext('2d')!;
         return {
           placement, palette, bg, shaped, caption, accent, motion: m, missing: false, cleanups: [],
-          drawer: (_c, z) => draw(sctx, z),
+          drawer: (_c, z, ox, oy) => draw(sctx, z, ox, oy),
           dispose: () => void ('close' in img && img.close()),
         };
       }
@@ -1407,10 +1407,11 @@ class Renderer {
 
     // 写真の動き：その写真の表示時間のうち、今どの割合かから倍率を出す（再生画面と同じ計算）
     if (p.drawer && p.motion) {
-      const z = zoomAt(p.motion, local / this.timing.dwell[i]);
-      if (z !== p.lastZoom) {
-        p.drawer(ctx, z);
-        p.lastZoom = z;
+      const f = frameAt(p.motion, local / this.timing.dwell[i]);
+      const sig = `${f.zoom}|${f.ox}|${f.oy}`;
+      if (sig !== p.lastFrame) {
+        p.drawer(ctx, f.zoom, f.ox, f.oy);
+        p.lastFrame = sig;
       }
     }
     if (p.shaped) ctx.drawImage(p.shaped, pl.x, pl.y, pl.d, pl.d);

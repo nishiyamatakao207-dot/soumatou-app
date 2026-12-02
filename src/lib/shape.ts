@@ -197,12 +197,13 @@ function circleMask(size: number): HTMLCanvasElement {
  * 台紙や型紙は最初に1回だけ作るので、毎回の描き直しは軽い（写真を1回描いて、型紙を1回重ねるだけ）。
  */
 export function shapedDrawer(src: CanvasImageSource, w: number, h: number, size: number, shape: PhotoShape, key: string) {
-  const zoomed = (ctx: CanvasRenderingContext2D, zoom: number, x: number, y: number, bw: number, bh: number, draw: () => void) => {
+  const zoomed = (ctx: CanvasRenderingContext2D, zoom: number, ox: number, oy: number, x: number, y: number, bw: number, bh: number, draw: () => void) => {
     ctx.save();
-    if (zoom !== 1) {
+    if (zoom !== 1 || ox || oy) {
+      // 小数のまま動かす（ピクセルに丸めないので、カクっとしない）
       const fx = x + bw * FOCUS_X;
       const fy = y + bh * FOCUS_Y;
-      ctx.translate(fx, fy);
+      ctx.translate(fx + ox * bw, fy + oy * bh);
       ctx.scale(zoom, zoom);
       ctx.translate(-fx, -fy);
     }
@@ -232,7 +233,7 @@ export function shapedDrawer(src: CanvasImageSource, w: number, h: number, size:
     pc.fillRect(-W / 2, -H / 2, W, H);
     const px = -W / 2 + m;
     const py = -H / 2 + m;
-    return (ctx: CanvasRenderingContext2D, zoom = 1) => {
+    return (ctx: CanvasRenderingContext2D, zoom = 1, ox = 0, oy = 0) => {
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(paper, 0, 0);
       ctx.save();
@@ -241,7 +242,7 @@ export function shapedDrawer(src: CanvasImageSource, w: number, h: number, size:
       ctx.beginPath();
       ctx.rect(px, py, photo, photo);
       ctx.clip();
-      zoomed(ctx, zoom, px, py, photo, photo, () => {
+      zoomed(ctx, zoom, ox, oy, px, py, photo, photo, () => {
         const s = Math.max(photo / w, photo / h);
         ctx.drawImage(src, px + (photo - w * s) / 2, py + (photo - h * s) * 0.4, w * s, h * s);
       });
@@ -256,9 +257,9 @@ export function shapedDrawer(src: CanvasImageSource, w: number, h: number, size:
     };
   }
   const mask = shape === 'circle' ? circleMask(size) : maskFor(shape, size);
-  return (ctx: CanvasRenderingContext2D, zoom = 1) => {
+  return (ctx: CanvasRenderingContext2D, zoom = 1, ox = 0, oy = 0) => {
     ctx.clearRect(0, 0, size, size);
-    zoomed(ctx, zoom, 0, 0, size, size, () => {
+    zoomed(ctx, zoom, ox, oy, 0, 0, size, size, () => {
       const s = Math.max(size / w, size / h);
       ctx.drawImage(src, (size - w * s) / 2, (size - h * s) * 0.4, w * s, h * s);
     });
