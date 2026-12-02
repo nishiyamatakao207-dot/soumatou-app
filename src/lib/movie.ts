@@ -136,3 +136,9 @@ export const MOTES: Mote[] = (() => {
     delay: rnd() * 20,
   }));
 })();
+
+/**
+ * 画面に出す星（写真の色の光の粒）。季節の光（最大6個）と合わせても、画面の粒が20個以内になるよう14個。
+ * 再生画面と動画の書き出しで同じものを使う。
+ */
+export const STAR_MOTES: Mote[] = MOTES.filter((_, k) => k % 2 === 0).slice(0, 14);

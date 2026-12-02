@@ -755,3 +755,17 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .card-screen { gap: 12px; }
 .card-preview { width: min(100%, 360px); aspect-ratio: 9 / 16; justify-self: center; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); background: var(--surface); }
 .card-preview.loading { display: grid; place-items: center; color: var(--muted); }
+
+/* ---- 季節の光（ときどき・少しだけ。星と同じ、ぼんやりした光の粒） ---- */
+.accent-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; opacity: 0;
+  animation: accentIn var(--fade) ease var(--in-delay) forwards; }
+.accent-out { position: absolute; inset: 0; animation: accentOut var(--fade) ease var(--out-delay) forwards; }
+.accent-layer span { position: absolute; display: block; border-radius: 50%;
+  background: radial-gradient(circle, #fff8ec 0%, currentColor 24%, transparent 70%); opacity: .75; will-change: transform;
+  animation-name: accentDrift; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
+.accent-snow span { background: radial-gradient(circle, rgba(255,255,255,.95) 0%, currentColor 30%, transparent 70%); opacity: .6; }
+@keyframes accentIn { to { opacity: 1; } }
+@keyframes accentOut { to { opacity: 0; } }
+@keyframes accentDrift { from { transform: translate3d(0, 0, 0) scale(.85); } to { transform: translate3d(var(--dx), var(--dy), 0) scale(1.1); } }
+.is-paused .accent-layer, .is-paused .accent-out, .is-paused .accent-layer span { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .accent-layer span { animation: none; } }

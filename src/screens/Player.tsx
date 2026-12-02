@@ -4,8 +4,9 @@ import { describeFilter, filterFromQuery, toMemoryFilter } from '../lib/filter';
 import { formatDate, formatDot } from '../lib/format';
 import { useSetting } from '../lib/settings';
 import { pickDigest } from '../lib/digest';
-import { seasonOf, tintCss } from '../lib/season';
-import { SeasonParticles } from '../components/SeasonParticles';
+import { tintCss } from '../lib/season';
+import { ACCENT_DELAY_MS, ACCENT_END_EARLY_MS, ACCENT_FADE_MS, ACCENT_SEASON, accentFor, accentShow, type SeasonMode } from '../lib/seasonAccent';
+import { effectiveMotion, planMotions, type Motion } from '../lib/motion';
 import { CAPTION_TOP, type PhotoShape } from '../lib/shape';
 import { navigate } from '../router';
 import { useStoredUrl } from '../lib/useStoredUrl';
@@ -16,7 +17,7 @@ import { BgmPlayer } from '../lib/bgm';
 import { AfterPlay } from '../components/AfterPlay';
 import { PhotoTimePicker, usePhotoTiming } from '../components/PhotoTimePicker';
 import { videoAudio } from '../lib/videoSound';
-import { BG_FADE_MS, FADE_MS, MOTES, VIDEO_MAX_MS, PHOTO_MS, buildSlides, driftMs, photoDwell, place, type Slide } from '../lib/movie';
+import { BG_FADE_MS, FADE_MS, STAR_MOTES, VIDEO_MAX_MS, PHOTO_MS, buildSlides, driftMs, photoDwell, photoIntervalMs, place, type Slide } from '../lib/movie';
 
 /* 走馬灯：丸く切り抜いた写真が、画面のあちこちにふわっと現れては消えていく。
  * 前の写真が消えるのと次の写真が現れるのを重ねて、途切れずに流れる。
@@ -25,7 +26,7 @@ import { BG_FADE_MS, FADE_MS, MOTES, VIDEO_MAX_MS, PHOTO_MS, buildSlides, driftM
  * なめらかに動かすため、動き（フェード・漂い・光の粒）はすべてCSSのアニメーションで行い、
  * JavaScript は「いつ次へ進むか」だけを数える。 */
 
-const moteStyle = (m: (typeof MOTES)[number]): React.CSSProperties => ({
+const moteStyle = (m: (typeof STAR_MOTES)[number]): React.CSSProperties => ({
   width: m.size,
   height: m.size,
   left: `${m.left.toFixed(1)}%`,
@@ -72,6 +73,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   timingRef.current = timing;
   /** 再生中のメニュー（表示時間） */
   const [menu, setMenu] = useState(false);
+  const [seasonMode] = useSetting('seasonMode');
+  const [photoMotion] = useSetting('photoMotion');
   const bgm = useRef<BgmPlayer | null>(null);
   /** 音の出口ができた（タップで音を起こした）ら増える */
   const [audioReady, setAudioReady] = useState(0);
@@ -96,6 +99,9 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
 
   // ---- 進行（いつ次へ進むか）----
   const clock = useRef({ t: 0, dwell: PHOTO_MS, leaving: false });
+  /** 一時停止を除いて進む時計（写真の動きに使う）と、フェードで消えていく前の写真の進み具合 */
+  const playMs = useRef(0);
+  const leave = useRef<{ key: string; p0: number; ms: number; dwell: number } | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
@@ -108,6 +114,32 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
     },
     [slides],
   );
+  // ---- 写真の動き（ゆっくり寄る・引く）：再生を始めるときに、全部の写真の動きを決めておく
+  const motions = useMemo(
+    () => (slides ? planMotions(slides, timing, effectiveMotion(photoMotion)) : new Map<string, Motion>()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slides, photoMotion, timing.sec, timing.autoLong],
+  );
+  /** その写真の表示時間のうち、今の割合（今の写真は時計から、消えていく前の写真は消え始めたところから続けて） */
+  const progressOf = useCallback(
+    (key: string) => () => {
+      const s = slides?.[cur];
+      const c = clock.current;
+      if (s?.key === key) return c.dwell ? c.t / c.dwell : 0;
+      const l = leave.current;
+      if (l?.key === key) return l.p0 + (playMs.current - l.ms) / (l.dwell || 1);
+      return 0;
+    },
+    [slides, cur],
+  );
+
+  // アプリが裏に回ったら、一時停止する（演出も止まる）
+  useEffect(() => {
+    const on = () => document.visibilityState === 'hidden' && setPaused(true);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+
   // 再生中に表示時間を変えたら、今の写真からすぐ反映する（動画はそのまま）
   useEffect(() => {
     const s = slides?.[cur];
@@ -119,6 +151,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   const goTo = useCallback(
     (n: number) => {
       if (!slides || n < 0 || n >= slides.length) return;
+      const c = clock.current;
+      if (slides[cur]) leave.current = { key: slides[cur].key, p0: c.dwell ? c.t / c.dwell : 0, ms: playMs.current, dwell: c.dwell };
       setPrev(cur);
       setCur(n);
       setBgs((b) => [...b.filter((x) => x !== n).slice(-1), n]);
@@ -150,6 +184,7 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
       const c = clock.current;
       if (!pausedRef.current) {
         c.t += dt;
+        playMs.current += dt;
         // 表示時間の終わりごろに次の写真を重ねて出す
         if (cur < slides.length - 1 && c.t >= c.dwell - FADE_MS) {
           goTo(cur + 1);
@@ -361,17 +396,17 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
     <div className={`player soumatou ${paused ? 'is-paused' : ''}`}>
       {/* 背景：写真の色から作ったグラデーション。切り替わるとゆっくり移り変わる */}
       {bgs.map((n) => (
-        <Background key={`bg${n}`} slide={slides[n]} palette={palettes[slides[n].key] ?? DEFAULT_PALETTE} />
+        <Background key={`bg${n}`} slide={slides[n]} palette={palettes[slides[n].key]} mode={seasonMode} />
       ))}
       <div className="motes" aria-hidden="true">
         <div className="motes-a" style={{ color: curPalette.glow1 }}>
-          {MOTES.filter((_, k) => k % 2 === 0).map((m, k) => (
+          {STAR_MOTES.map((m, k) => (
             <span key={k} style={moteStyle(m)} />
           ))}
         </div>
       </div>
-      {/* 写真を撮った季節の粒（春：桜、夏：ほたる、秋：紅葉、冬：雪） */}
-      <SeasonParticles key={seasonOf(current.date)} season={seasonOf(current.date)} />
+      {/* 季節の光：ときどき・少しだけ。写真の言葉・色・撮影した時期から判断する（迷ったら出さない） */}
+      <AccentLayer key={`accent-${current.key}`} slide={current} palette={palettes[current.key]} mode={seasonMode} intervalMs={photoIntervalMs(current, timing)} />
 
       <div className="stage" onClick={finished ? undefined : onTap}>
         {current.memory.tags.length > 0 && (
@@ -381,7 +416,7 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
         )}
 
         {prev !== null && slides[prev] && (
-          <SlideView key={slides[prev].key} slide={slides[prev]} index={prev} vw={vw} vh={vh} leaving playing={false} muted showDate={showDate} ago={!!filter.day} shape={shape} />
+          <SlideView key={slides[prev].key} slide={slides[prev]} index={prev} vw={vw} vh={vh} leaving playing={false} muted showDate={showDate} ago={!!filter.day} shape={shape} motion={motions.get(slides[prev].key)} getProgress={progressOf(slides[prev].key)} />
         )}
         <SlideView
           key={current.key}
@@ -393,6 +428,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
           playing={!paused && !finished}
           muted={muted || clipBuf !== null}
           onVideo={setCurVideo}
+          motion={motions.get(current.key)}
+          getProgress={progressOf(current.key)}
           showDate={showDate}
           ago={!!filter.day}
           shape={shape}
@@ -492,8 +529,13 @@ function SlideView({
   onVideoDuration,
   onVideoEnded,
   onVideo,
+  motion,
+  getProgress,
 }: {
   onVideo?: (v: HTMLVideoElement | null) => void;
+  /** 写真の動き（ゆっくり寄る・引く） */
+  motion?: Motion;
+  getProgress?: () => number;
   slide: Slide;
   index: number;
   vw: number;
@@ -536,7 +578,7 @@ function SlideView({
             </div>
           )}
           {!lost && media?.kind === 'photo' && url && (
-            <CircleImage src={url} diameter={p.d} shape={shape} shapeKey={slide.key} onLoad={(img) => onImage?.(slide.key, img)} />
+            <CircleImage src={url} diameter={p.d} shape={shape} shapeKey={slide.key} motion={motion} getProgress={getProgress} onLoad={(img) => onImage?.(slide.key, img)} />
           )}
           {!lost && media?.kind === 'video' && url && (
             <CircleVideo
@@ -569,14 +611,16 @@ function SlideView({
 }
 
 /** 写真の色合いで作る背景：ぼかした写真＋光のグラデーション */
-function Background({ slide, palette }: { slide: Slide; palette: Palette }) {
+function Background({ slide, palette: pal, mode }: { slide: Slide; palette?: Palette; mode: SeasonMode }) {
+  const palette = pal ?? DEFAULT_PALETTE;
+  // 季節の色は、季節がはっきりしているときだけ、うっすら重ねる（迷ったら重ねない）
+  const accent = pal ? accentFor(slide, pal, mode) : null;
   const m = slide.media;
   const { url } = useStoredUrl(m && !m.missing && m.hasThumb ? thumbKey(m.id) : undefined);
   return (
     <div className="bg" style={{ backgroundColor: palette.base }}>
       {url && <img className="bg-photo" src={url} alt="" />}
-      {/* 写真を撮った季節の色を、うっすら重ねる */}
-      <div className="bg-season" style={{ background: tintCss(seasonOf(slide.date)) }} />
+      {accent && <div className="bg-season" style={{ background: tintCss(ACCENT_SEASON[accent]) }} />}
       <div
         className="bg-glow"
         style={{
@@ -585,6 +629,48 @@ function Background({ slide, palette }: { slide: Slide; palette: Palette }) {
         }}
       />
       <div className="bg-vignette" />
+    </div>
+  );
+}
+
+/**
+ * 季節の光（ときどき・少しだけ）。星と同じ、ぼんやりした光の粒が3〜6個、ゆっくり漂う。
+ * 写真が出てから2秒ほどで現れ、写真より先に消える。
+ * 粒は、ぼかした丸（あらかじめ描いた模様）を、位置・大きさ・透明度だけで動かす（毎コマぼかしを計算しない）。
+ */
+function AccentLayer({ slide, palette, mode, intervalMs }: { slide: Slide; palette?: Palette; mode: SeasonMode; intervalMs: number }) {
+  // 写真の色がわかってから判断する（色と合わない季節は出さない）
+  const show = palette ? accentShow(slide, palette, mode) : null;
+  if (!show) return null;
+  const outAt = Math.max(ACCENT_DELAY_MS + ACCENT_FADE_MS, intervalMs - ACCENT_END_EARLY_MS - ACCENT_FADE_MS);
+  return (
+    <div
+      className={`accent-layer accent-${show.accent}`}
+      aria-hidden="true"
+      style={{
+        ['--in-delay' as string]: `${ACCENT_DELAY_MS}ms`,
+        ['--fade' as string]: `${ACCENT_FADE_MS}ms`,
+        ['--out-delay' as string]: `${outAt}ms`,
+      }}
+    >
+      <div className="accent-out">
+        {show.dots.map((d, i) => (
+          <span
+            key={i}
+            style={{
+              left: `${(d.x * 100).toFixed(1)}%`,
+              top: `${(d.y * 100).toFixed(1)}%`,
+              width: d.size,
+              height: d.size,
+              color: d.color,
+              ['--dx' as string]: `${d.dx.toFixed(0)}px`,
+              ['--dy' as string]: `${d.dy.toFixed(0)}px`,
+              animationDuration: `${d.dur.toFixed(1)}s`,
+              animationDelay: `${(-d.phase * d.dur).toFixed(1)}s`,
+            }}
+          />
+        ))}
+      </div>
     </div>
   );
 }

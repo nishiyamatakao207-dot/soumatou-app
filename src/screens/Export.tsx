@@ -50,6 +50,8 @@ export function Export({ query }: { query: string }) {
   const [bgm] = useSetting('bgm');
   const [videoSound, setVideoSound] = useSetting('exportVideoSound');
   const [shape] = useSetting('photoShape');
+  const [seasonMode] = useSetting('seasonMode');
+  const [photoMotion] = useSetting('photoMotion');
   const [phase, setPhase] = useState<Phase>({ kind: 'ready' });
   const [notice, setNotice] = useState<string>();
   const abort = useRef<AbortController | null>(null);
@@ -134,6 +136,8 @@ export function Export({ query }: { query: string }) {
         videoSound,
         shape,
         timing,
+        seasonMode,
+        photoMotion,
         quality: effectiveQuality,
         mode: effectiveMode,
         audioCtx,

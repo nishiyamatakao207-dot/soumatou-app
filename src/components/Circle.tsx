@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { drawShaped, type PhotoShape } from '../lib/shape';
+import { drawShaped, shapedDrawer, type PhotoShape } from '../lib/shape';
+import { zoomAt, type Motion } from '../lib/motion';
 
 /* 写真・動画を丸く切り抜き、ふちを外へ向かってふんわり透明にする。
  * ブラウザのマスク機能は機種差があるため、キャンバスに自分で描く。 */
@@ -12,6 +13,8 @@ export function CircleImage({
   shape = 'circle',
   shapeKey = '',
   onLoad,
+  motion,
+  getProgress,
 }: {
   src: string;
   diameter: number;
@@ -20,12 +23,20 @@ export function CircleImage({
   /** 写真ごとの値（ポラロイド風の傾き） */
   shapeKey?: string;
   onLoad?: (img: HTMLImageElement) => void;
+  /** 写真の動き（ゆっくり寄る・引く）。枠はそのままで、枠の中の写真だけを拡大・縮小する */
+  motion?: Motion;
+  /** その写真の表示時間のうち、今の割合（0〜1） */
+  getProgress?: () => number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const onLoadRef = useRef(onLoad);
   onLoadRef.current = onLoad;
+  const progressRef = useRef(getProgress);
+  progressRef.current = getProgress;
+  const moving = !!motion && motion.kind !== 'none' && motion.amp > 0;
   useEffect(() => {
     let cancelled = false;
+    let raf = 0;
     const img = new Image();
     img.onload = () => {
       const c = ref.current;
@@ -33,14 +44,31 @@ export function CircleImage({
       if (cancelled || !c || !ctx || !img.naturalWidth) return;
       const size = pixelSize(diameter);
       c.width = c.height = size;
-      drawShaped(ctx, img, img.naturalWidth, img.naturalHeight, size, shape, shapeKey);
       onLoadRef.current?.(img);
+      if (!moving) {
+        drawShaped(ctx, img, img.naturalWidth, img.naturalHeight, size, shape, shapeKey);
+        return;
+      }
+      // 枠の中の写真だけを、毎コマ少しずつ拡大・縮小する（台紙・型紙は最初に1回だけ作る）
+      const draw = shapedDrawer(img, img.naturalWidth, img.naturalHeight, size, shape, shapeKey);
+      let last = -1;
+      const tick = () => {
+        if (cancelled) return;
+        const z = zoomAt(motion, progressRef.current?.() ?? 0);
+        if (Math.abs(z - last) > 0.0001) {
+          draw(ctx, z);
+          last = z;
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
     };
     img.src = src;
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
-  }, [src, diameter, shape, shapeKey]);
+  }, [src, diameter, shape, shapeKey, moving, motion]);
   return <canvas ref={ref} className="circle" style={{ width: diameter, height: diameter }} />;
 }
 

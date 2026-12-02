@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { migrateBgm, type BgmChoice } from './music';
+import type { SeasonMode } from './seasonAccent';
+import type { MotionMode } from './motion';
 import type { PhotoShape } from './shape';
 import type { ExportMode, ExportQuality } from './exporter';
 
@@ -34,9 +36,13 @@ export interface Settings {
   videoCompress: boolean;
   /** 1枚カードの隅に小さく「めぐる」と入れる */
   cardMark: boolean;
+  /** 季節の光：おまかせ／星だけ／季節たっぷり */
+  seasonMode: SeasonMode;
+  /** 写真の動き：ゆっくり動く／動かさない */
+  photoMotion: MotionMode;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true };
+const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle' };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

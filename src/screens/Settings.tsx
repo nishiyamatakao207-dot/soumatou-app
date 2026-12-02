@@ -3,6 +3,8 @@ import { BgmPicker } from '../components/BgmPicker';
 import { ShapePicker } from '../components/ShapePicker';
 import { PhotoTimePicker } from '../components/PhotoTimePicker';
 import { StorageCard } from '../components/StorageCard';
+import { SEASON_MODE_OPTIONS } from '../lib/seasonAccent';
+import { prefersReducedMotion } from '../lib/motion';
 import { MIC_HINT_TIMES, resetMicHint } from '../lib/micHint';
 import { digestAvailable } from '../lib/digest';
 import { useSetting } from '../lib/settings';
@@ -16,6 +18,8 @@ export function Settings() {
   const [showDate, setShowDate] = useSetting('showDate');
   const [onThisDay, setOnThisDay] = useSetting('onThisDay');
   const [hintReset, setHintReset] = useState(false);
+  const [seasonMode, setSeasonMode] = useSetting('seasonMode');
+  const [photoMotion, setPhotoMotion] = useSetting('photoMotion');
   const [videoCompress, setVideoCompress] = useSetting('videoCompress');
   const [canDigest, setCanDigest] = useState(false);
   const last = lastBackupAt();
@@ -69,6 +73,44 @@ export function Settings() {
         </section>
         <section className="setting">
           <PhotoTimePicker />
+        </section>
+        <section className="setting">
+          <fieldset className="choice bare">
+            <legend>
+              <strong>季節の光</strong>
+            </legend>
+            {SEASON_MODE_OPTIONS.map((o) => (
+              <label key={o.value} className="choice-row">
+                <input type="radio" name="seasonMode" checked={seasonMode === o.value} onChange={() => setSeasonMode(o.value)} />
+                <span>
+                  <strong>{o.label}</strong>
+                  <small>{o.note}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </section>
+        <section className="setting">
+          <fieldset className="choice bare">
+            <legend>
+              <strong>写真の動き</strong>
+            </legend>
+            <label className="choice-row">
+              <input type="radio" name="photoMotion" checked={photoMotion === 'gentle'} onChange={() => setPhotoMotion('gentle')} />
+              <span>
+                <strong>ゆっくり動く（おすすめ）</strong>
+                <small>枠はそのままで、中の写真だけがゆっくり寄ったり引いたりします（写真によっては動かしません）</small>
+              </span>
+            </label>
+            <label className="choice-row">
+              <input type="radio" name="photoMotion" checked={photoMotion === 'still'} onChange={() => setPhotoMotion('still')} />
+              <span>
+                <strong>動かさない</strong>
+                <small>写真の中は動かしません</small>
+              </span>
+            </label>
+            {prefersReducedMotion() && <p className="muted small">iPhoneの「視差効果を減らす」がオンなので、いまは動かさない設定になっています。</p>}
+          </fieldset>
         </section>
         <section className="setting">
           <BgmPicker />

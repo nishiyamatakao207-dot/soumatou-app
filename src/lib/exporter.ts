@@ -14,14 +14,15 @@ import {
   canEncodeVideo,
 } from 'mediabunny';
 import { loadFile, thumbKey } from '../data/repository';
-import { CAPTION_TOP, drawShaped, type PhotoShape } from './shape';
+import { CAPTION_TOP, drawShaped, shapedDrawer, type PhotoShape } from './shape';
 import { formatDot } from './format';
 import {
   BG_FADE_MS,
   COMMENT_DELAY_MS,
   COMMENT_FADE_MS,
   FADE_MS,
-  MOTES,
+  STAR_MOTES,
+  photoIntervalMs,
   VIDEO_MAX_MS,
   driftMs,
   photoDwell,
@@ -33,7 +34,9 @@ import {
 import { DEFAULT_PALETTE, extractPalette, type Palette } from './palette';
 import { BGM_VOLUME, DUCK, bgmBuffer } from './bgm';
 import { SAMPLE_RATE, audioReadbackNoisy, type BgmChoice } from './music';
-import { SEASON_TINT, particles, seasonOf, type Particle, type Season } from './season';
+import { SEASON_TINT, type Season } from './season';
+import { ACCENT_SEASON, accentAlpha, accentFor, accentShow, type AccentDot, type SeasonMode } from './seasonAccent';
+import { effectiveMotion, planMotions, zoomAt, type Motion } from './motion';
 
 /* 思い出ムービーを動画ファイル（MP4）にする。
  *
@@ -140,6 +143,10 @@ export interface ExportOptions {
   shape: PhotoShape;
   /** 写真1枚の表示時間（設定で選んだもの） */
   timing: PhotoTiming;
+  /** 季節の光（設定） */
+  seasonMode: SeasonMode;
+  /** 写真の動き（設定） */
+  photoMotion: 'gentle' | 'still';
   quality: ExportQuality;
   mode: ExportMode;
   /** 動画素材の元の音（子どもの声など）を入れる */
@@ -255,6 +262,12 @@ interface Prepared {
   bg: HTMLCanvasElement;
   /** 選んだ形に切り抜いた写真（写真のとき） */
   shaped?: HTMLCanvasElement;
+  /** 写真の動き：枠の中の写真だけを拡大して描き直す係と、その動き */
+  drawer?: (ctx: CanvasRenderingContext2D, zoom: number) => void;
+  motion?: Motion;
+  lastZoom?: number;
+  /** 季節の光（出すときだけ） */
+  accent?: { dots: AccentDot[] } | null;
   /** 写真のない記録・見つからない写真：丸い淡い光と文字 */
   textCircle?: HTMLCanvasElement;
   /** 字幕（日付とコメント）を、影つきで先に描いたもの */
@@ -343,7 +356,7 @@ function blurred(photo: CanvasImageSource, pw: number, ph: number): HTMLCanvasEl
 }
 
 /** 背景：写真の色の地＋大きくぼかした写真＋光＋周辺を暗く（画面の .bg と同じ構成） */
-function renderBackground(photo: CanvasImageSource | undefined, pw: number, ph: number, pal: Palette, season: Season): HTMLCanvasElement {
+function renderBackground(photo: CanvasImageSource | undefined, pw: number, ph: number, pal: Palette, season: Season | null): HTMLCanvasElement {
   const c = canvas(W, H);
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = pal.base;
@@ -373,7 +386,7 @@ function renderBackground(photo: CanvasImageSource | undefined, pw: number, ph: 
   glow(W * 0.22, H * 0.28, W * 0.7, H * 0.5, pal.glow1);
   glow(W * 0.8, H * 0.74, W * 0.65, H * 0.55, pal.glow2);
   // 写真を撮った季節の色（画面の .bg-season と同じ）
-  for (const tn of SEASON_TINT[season]) {
+  for (const tn of season ? SEASON_TINT[season] : []) {
     ctx.save();
     ctx.translate(W * tn.x, H * tn.y);
     ctx.scale(1, (H * tn.ry) / (W * tn.rx));
@@ -681,41 +694,6 @@ function moteSprite(color: string): HTMLCanvasElement {
   return c;
 }
 
-/** 季節の粒（花びら・葉・雪・ほたる）。大きさ1の形を SPRITE の大きさで描いておく */
-function particleSprite(p: Particle): HTMLCanvasElement {
-  const key = `p|${p.kind}|${p.color}`;
-  let c = spriteCache.get(key);
-  if (c) return c;
-  c = canvas(SPRITE, SPRITE);
-  const ctx = c.getContext('2d')!;
-  const s = SPRITE;
-  ctx.translate(s / 2, s / 2);
-  if (p.kind === 'petal' || p.kind === 'leaf') {
-    // 横 w × 縦 h の楕円（w を SPRITE の 0.6 倍にして、傾けてもはみ出さないように）
-    const w = s * 0.6;
-    const h = p.kind === 'petal' ? w * 0.62 : w * 0.8;
-    const g = ctx.createRadialGradient(-w * 0.1, -h * 0.12, 0, 0, 0, w * 0.6);
-    g.addColorStop(0, p.kind === 'petal' ? '#fff7fa' : p.color);
-    g.addColorStop(p.kind === 'petal' ? 0.62 : 1, p.color);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, w / 2, h / 2, p.kind === 'leaf' ? Math.PI / 4 : 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const r = s * 0.3;
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.414);
-    g.addColorStop(0, p.kind === 'snow' ? '#ffffff' : '#fffde6');
-    g.addColorStop(p.kind === 'snow' ? 0.35 : 0.26, p.kind === 'snow' ? 'rgba(255,255,255,0.85)' : p.color);
-    g.addColorStop(0.7, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  spriteCache.set(key, c);
-  return c;
-}
-
 /**
  * 1枚分の素材を用意する。
  * videoTimes：動画のとき、各コマで使う動画の時刻（秒）。順番に取り出すために先に決めておく
@@ -724,13 +702,17 @@ async function prepare(
   slide: Slide,
   shape: PhotoShape,
   showDate: boolean,
-  opts: { videoTimes?: number[]; realtime: boolean },
+  opts: { videoTimes?: number[]; realtime: boolean; seasonMode: SeasonMode; motion?: Motion },
 ): Promise<Prepared> {
   const placement = place(slide.key, LW, LH);
   const px = Math.round(placement.d * SCALE);
   const media = slide.media;
   const caption = renderCaption(slide, placement, shape, showDate);
-  const season = seasonOf(slide.date);
+  // 背景にうっすら重ねる季節の色：再生画面と同じく、季節がはっきりしているときだけ
+  const seasonFor = (pal: Palette): Season | null => {
+    const a = accentFor(slide, pal, opts.seasonMode);
+    return a ? ACCENT_SEASON[a] : null;
+  };
 
   if (media?.kind === 'photo' && !media.missing) {
     const blob = await loadFile(media.id);
@@ -739,10 +721,22 @@ async function prepare(
       const [w, h] = sizeOf(img);
       const palette = extractPalette(img);
       const shaped = canvas(px, px);
+      const bg = renderBackground(img, w, h, palette, seasonFor(palette));
+      const accent = accentShow(slide, palette, opts.seasonMode);
+      const m = opts.motion;
+      if (m && m.kind !== 'none' && m.amp > 0) {
+        // 写真の動き：枠はそのままで、中の写真だけを毎コマ拡大して描き直す（再生画面と同じ描き方）
+        const draw = shapedDrawer(img, w, h, px, shape, slide.key);
+        const sctx = shaped.getContext('2d')!;
+        return {
+          placement, palette, bg, shaped, caption, accent, motion: m, missing: false, cleanups: [],
+          drawer: (_c, z) => draw(sctx, z),
+          dispose: () => void ('close' in img && img.close()),
+        };
+      }
       drawShaped(shaped.getContext('2d')!, img, w, h, px, shape, slide.key);
-      const bg = renderBackground(img, w, h, palette, season);
       if ('close' in img) img.close();
-      return { placement, palette, bg, shaped, caption, missing: false, cleanups: [], dispose: () => {} };
+      return { placement, palette, bg, shaped, caption, accent, missing: false, cleanups: [], dispose: () => {} };
     }
   }
 
@@ -757,12 +751,12 @@ async function prepare(
         const t = await toBitmap(thumbBlob);
         palette = extractPalette(t);
         const [bw, bh] = sizeOf(t);
-        bg = renderBackground(t, bw, bh, palette, season);
+        bg = renderBackground(t, bw, bh, palette, seasonFor(palette));
         // 動画がどうしても映せないときに代わりに出す、最初のコマの静止画
         still = canvas(px, px);
         drawShaped(still.getContext('2d')!, t, bw, bh, px, shape, slide.key);
         if ('close' in t) t.close();
-      } else bg = renderBackground(undefined, 0, 0, palette, season);
+      } else bg = renderBackground(undefined, 0, 0, palette, null);
       const cleanups: (() => void)[] = [];
       const p: Prepared = {
         placement,
@@ -803,7 +797,7 @@ async function prepare(
   return {
     placement,
     palette: DEFAULT_PALETTE,
-    bg: renderBackground(undefined, 0, 0, DEFAULT_PALETTE, season),
+    bg: renderBackground(undefined, 0, 0, DEFAULT_PALETTE, null),
     textCircle: renderTextCircle(placement, media ? '画像が見つかりません' : slide.memory.text),
     caption,
     missing: !!media,
@@ -1037,6 +1031,10 @@ class Renderer {
     private prof: Prof,
     /** 写真1枚の表示時間 */
     private pt: PhotoTiming,
+    /** 季節の光の設定 */
+    private seasonMode: SeasonMode = 'auto',
+    /** 写真の動き（再生を始めるときに、全部の写真の動きを決めておく：再生画面と同じ決め方） */
+    private motions: Map<string, Motion> = new Map(),
   ) {
     this.canvas = canvas(W, H);
     this.ctx = this.canvas.getContext('2d', { alpha: false }) ?? this.canvas.getContext('2d')!;
@@ -1107,6 +1105,8 @@ class Renderer {
       const isVideo = s.media?.kind === 'video';
       p = prepare(s, this.shape, this.showDate, {
         realtime: this.realtime,
+        seasonMode: this.seasonMode,
+        motion: this.motions.get(s.key),
         videoTimes: isVideo && !this.realtime ? this.videoTimes(i) : undefined,
       }).then((r) => {
         this.ready.set(i, r);
@@ -1180,12 +1180,11 @@ class Renderer {
     const pal0 = prevBg?.palette ?? pal1;
     this.drawMotes(t / 1000, pal0.glow1, pal1.glow1, bgAlpha);
 
-    // 季節の粒：季節が変わったら、新しい季節の粒がふわっと出てくる
-    const s1 = seasonOf(this.slides[current].date);
-    const s0 = current > 0 ? seasonOf(this.slides[current - 1].date) : s1;
-    const sa = s0 === s1 ? 1 : ease(bgAlpha);
-    if (s0 !== s1 && sa < 1) this.drawSeason(t / 1000, s0, 1 - sa);
-    this.drawSeason(t / 1000, s1, sa);
+    // 季節の光（ときどき・少しだけ）：写真が出て2秒ほどで現れ、写真より先に消える（再生画面と同じ）
+    for (const i of visible) {
+      const p = this.ready.get(i);
+      if (p?.accent) this.drawAccent(p.accent.dots, (t - start[i]) / 1000, accentAlpha(t - start[i], photoIntervalMs(this.slides[i], this.pt)));
+    }
     prof.lap('光の粒・季節の粒');
 
     // タグ（上に小さく）。同じ記録が続いている間は出したまま、記録が変わったらフェードイン
@@ -1331,48 +1330,28 @@ class Renderer {
     return out;
   }
 
-  /** 季節の粒（画面の SeasonParticles と同じ動き） */
-  private drawSeason(sec: number, season: Season, alpha: number) {
+  /** 季節の光の粒（再生画面の AccentLayer と同じ：ぼかした丸を、位置・大きさ・透明度だけで動かす）。sec：写真が出てからの秒数 */
+  private drawAccent(dots: AccentDot[], sec: number, alpha: number) {
+    if (alpha <= 0) return;
     const ctx = this.ctx;
-    for (const p of particles(season)) this.drawParticle(ctx, p, sec, alpha);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-  }
-
-  private drawParticle(ctx: CanvasRenderingContext2D, p: Particle, sec: number, alpha: number) {
-    const swing = (period: number) => {
-      const cyc = (sec + p.delay) / period;
+    for (const d of dots) {
+      // CSS：行って戻る（ease-in-out）。開始は負の遅れで途中から
+      const cyc = sec / d.dur + d.phase;
       const n = Math.floor(cyc);
-      const f = cyc - n;
-      return easeInOut(n % 2 === 1 ? 1 - f : f);
-    };
-    let x = (p.left / 100) * LW;
-    let y: number;
-    let rot = 0;
-    let a = alpha;
-    if (p.kind === 'firefly') {
-      // その場で漂いながら明滅
-      const e = swing(p.fall);
-      x += lerp(-p.drift / 3, p.drift / 3, e);
-      y = (p.top / 100) * LH + lerp(p.drift / 5, -p.drift / 5, e);
-      a *= lerp(0.08, 1, swing(p.blink));
-    } else {
-      // 上から下へ落ちながら、左右にゆれて回る
-      const f = (((sec + p.delay) / p.fall) % 1 + 1) % 1;
-      x += p.drift * f;
-      y = lerp(-0.12 * LH, 1.12 * LH, f);
-      rot = (p.spin * f * Math.PI) / 180;
+      let f = cyc - n;
+      if (n % 2 === 1) f = 1 - f;
+      const e = easeInOut(f);
+      const sc = lerp(0.85, 1.1, e);
+      const base = d.size * SCALE;
+      const size = base * sc;
+      // CSS と同じく、粒の真ん中を中心に大きさを変える
+      const x = d.x * W + lerp(0, d.dx, e) * SCALE + (base - size) / 2;
+      const y = d.y * H + lerp(0, d.dy, e) * SCALE + (base - size) / 2;
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.drawImage(moteSprite(d.color), x, y, size, size);
     }
-    const w = p.size;
-    const h = p.kind === 'petal' ? p.size * 0.62 : p.kind === 'leaf' ? p.size * 0.8 : p.size;
-    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    ctx.translate(x + w / 2, y + h / 2);
-    ctx.rotate(rot);
-    if (p.kind !== 'firefly') ctx.translate(lerp(-p.swayPx, p.swayPx, swing(p.sway)), 0);
-    ctx.globalAlpha = a * (p.kind === 'petal' ? 0.82 : p.kind === 'leaf' ? 0.85 : p.kind === 'snow' ? 0.9 : 1);
-    // 先に描いておいた絵を、大きさに合わせて置く（絵の 0.6 倍が粒の幅）
-    const D = w / 0.6;
-    ctx.drawImage(particleSprite(p), -D / 2, -D / 2, D, D);
+    ctx.globalAlpha = 1;
   }
 
   /** 写真の色の光の粒。色が移り変わる間は、前の色と今の色の粒を重ねる */
@@ -1382,8 +1361,7 @@ class Renderer {
     const sp1 = moteSprite(color1);
     const sp0 = color0 !== color1 && mix < 1 ? moteSprite(color0) : null;
     // 半分は写真の色の粒（残りの半分は季節の粒）
-    MOTES.forEach((m, k) => {
-      if (k % 2 === 1) return;
+    STAR_MOTES.forEach((m) => {
       // CSS: mote（行って戻る、ease-in-out）。開始は負の遅れで途中から
       const cyc = (sec + m.delay) / m.dur;
       const n = Math.floor(cyc);
@@ -1427,6 +1405,14 @@ class Renderer {
     ctx.translate(-cx, -cy);
     ctx.globalAlpha = opacity;
 
+    // 写真の動き：その写真の表示時間のうち、今どの割合かから倍率を出す（再生画面と同じ計算）
+    if (p.drawer && p.motion) {
+      const z = zoomAt(p.motion, local / this.timing.dwell[i]);
+      if (z !== p.lastZoom) {
+        p.drawer(ctx, z);
+        p.lastZoom = z;
+      }
+    }
     if (p.shaped) ctx.drawImage(p.shaped, pl.x, pl.y, pl.d, pl.d);
     else if (p.videoCanvas && p.hasFrame) ctx.drawImage(p.videoCanvas, pl.x, pl.y, pl.d, pl.d);
     else if (p.still && p.vstat && (p.vstat.tries > 2 || p.video)) ctx.drawImage(p.still, pl.x, pl.y, pl.d, pl.d);
@@ -1698,7 +1684,7 @@ export async function exportMovie(o: ExportOptions): Promise<ExportResult> {
   }
   if (realtime && !canRecordRealtime()) throw new Error('この端末・ブラウザは動画の書き出しに対応していません');
 
-  const r = new Renderer(o.slides, o.showDate, o.shape, realtime, prof, o.timing);
+  const r = new Renderer(o.slides, o.showDate, o.shape, realtime, prof, o.timing, o.seasonMode, planMotions(o.slides, o.timing, effectiveMotion(o.photoMotion)));
   try {
     o.onProgress({ ratio: 0, label: '素材を確かめています…' });
     prof.mark();

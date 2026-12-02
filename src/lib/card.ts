@@ -1,9 +1,10 @@
 import { getMedia, getMemory, loadFile, thumbKey } from '../data/repository';
 import { DEFAULT_PALETTE, extractPalette } from './palette';
 import { drawShaped, type PhotoShape } from './shape';
-import { SEASON_TINT, particles, seasonOf } from './season';
+import { SEASON_TINT } from './season';
+import { ACCENT_SEASON, accentDots, accentFor, type SeasonMode } from './seasonAccent';
+import type { Slide } from './movie';
 import { formatDot } from './format';
-import { seeded } from './movie';
 
 /* 1枚カード：記録の中の写真1枚を、走馬灯と同じ見た目（写真の形・ぼかした背景・季節の色と粒・字幕・日付）で
  * 縦長（9:16）の1枚の画像にする。LINE などに送ったり、写真アプリに保存したりできる。 */
@@ -15,6 +16,8 @@ const NO_LINE_START = '、。，．・：；？！ー」』）】〉》ぁぃぅ
 
 export interface CardOptions {
   shape: PhotoShape;
+  /** 季節の光（設定） */
+  seasonMode: SeasonMode;
   showDate: boolean;
   /** 隅に小さく「めぐる」と入れる */
   mark: boolean;
@@ -104,7 +107,10 @@ export function drawCard(src: CardSource, o: CardOptions): HTMLCanvasElement {
       return DEFAULT_PALETTE;
     }
   })();
-  const season = seasonOf(src.date);
+  // 季節：再生画面と同じ決め方（言葉 → 色 → 撮影した時期。迷ったら出さない）
+  const slideLike = { key: src.key, memory: { tags: src.tags, text: '' }, comment: src.caption, date: src.date, media: { kind: 'photo' } } as unknown as Slide;
+  const accent = accentFor(slideLike, pal, o.seasonMode);
+  const season = accent ? ACCENT_SEASON[accent] : null;
 
   // 背景：写真の色の地＋大きくぼかした写真＋光＋季節の色＋周辺を暗く（走馬灯の背景と同じ作り）
   ctx.fillStyle = pal.base;
@@ -144,7 +150,7 @@ export function drawCard(src: CardSource, o: CardOptions): HTMLCanvasElement {
   };
   glow(W * 0.22, H * 0.25, W * 0.75, pal.glow1, 0.3);
   glow(W * 0.8, H * 0.76, W * 0.7, pal.glow2, 0.3);
-  for (const t of SEASON_TINT[season]) {
+  for (const t of season ? SEASON_TINT[season] : []) {
     ctx.save();
     ctx.translate(W * t.x, H * t.y);
     ctx.scale(1, (H * t.ry) / (W * t.rx));
@@ -164,32 +170,21 @@ export function drawCard(src: CardSource, o: CardOptions): HTMLCanvasElement {
     ctx.fillRect(0, 0, W, H);
   }
 
-  // 季節の粒（花びら・ほたる・紅葉・雪）を、写真のまわりにそっと散らす
-  const rnd = seeded(`card-${src.key}`);
-  for (const p of particles(season).slice(0, 18)) {
-    const x = rnd() * W;
-    const y = rnd() * H;
-    const size = p.size * 2.6;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rnd() * Math.PI);
-    ctx.globalAlpha = 0.55 + rnd() * 0.35;
-    if (p.kind === 'petal' || p.kind === 'leaf') {
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, size / 2, (size * (p.kind === 'petal' ? 0.62 : 0.8)) / 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
-      g.addColorStop(0, p.kind === 'snow' ? '#ffffff' : '#fffde6');
-      g.addColorStop(0.35, p.kind === 'snow' ? 'rgba(255,255,255,0.8)' : p.color);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
+  // 季節の光（星と同じ、ぼんやりした光の粒を少しだけ）
+  if (accent) {
+    for (const d of accentDots(src.key, accent)) {
+      const r = d.size * 2.4;
+      const x = d.x * W;
+      const y = d.y * H;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, '#fff8ec');
+      g.addColorStop(0.24, d.color);
+      g.addColorStop(0.7, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.75;
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, size, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = 1;
     }
-    ctx.restore();
   }
 
   // タグ（上に小さく）

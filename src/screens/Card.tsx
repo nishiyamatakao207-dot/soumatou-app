@@ -10,6 +10,7 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
   const [shape, setShape] = useState<PhotoShape>(shapeSetting);
   const [showDate, setShowDate] = useState(true);
   const [mark, setMark] = useSetting('cardMark');
+  const [seasonMode] = useSetting('seasonMode');
   const [src, setSrc] = useState<CardSource | null | undefined>();
   const [made, setMade] = useState<{ file: File; url: string }>();
   const [notice, setNotice] = useState<string>();
@@ -22,7 +23,7 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
     let alive = true;
     let url = '';
     (async () => {
-      const blob = await cardBlob(drawCard(src, { shape, showDate, mark }));
+      const blob = await cardBlob(drawCard(src, { shape, showDate, mark, seasonMode }));
       if (!alive) return;
       const d = new Date(src.date);
       const name = `meguru_card_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg`;
@@ -33,7 +34,7 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src, shape, showDate, mark]);
+  }, [src, shape, showDate, mark, seasonMode]);
 
   const canShare = !!made && typeof navigator.canShare === 'function' && navigator.canShare({ files: [made.file] });
   async function share() {

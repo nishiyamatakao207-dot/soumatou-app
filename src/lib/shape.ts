@@ -169,3 +169,101 @@ export function drawShaped(
   ctx.drawImage(maskFor(shape, size), 0, 0);
   ctx.globalCompositeOperation = 'source-over';
 }
+
+// ---------------------------------------------------------------- 枠の中の写真だけを、ゆっくり拡大・縮小する
+
+/** ズームの中心：写真の真ん中より少し上（顔が切れにくいように） */
+const FOCUS_X = 0.5;
+const FOCUS_Y = 0.4;
+
+/** 丸のふちのぼかしを「型紙」にしたもの（大きさごとに1回だけ作る） */
+function circleMask(size: number): HTMLCanvasElement {
+  const key = `circle@${size}`;
+  const hit = maskCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  featherMask(ctx, size);
+  maskCache.set(key, c);
+  return c;
+}
+
+/**
+ * 写真を選んだ形で描く係を作る。返す関数に zoom（1 以上）を渡すと、
+ * 枠（形・ふちのぼかし・ポラロイドの台紙）はそのままで、枠の中の写真だけを拡大して描く。
+ * 台紙や型紙は最初に1回だけ作るので、毎回の描き直しは軽い（写真を1回描いて、型紙を1回重ねるだけ）。
+ */
+export function shapedDrawer(src: CanvasImageSource, w: number, h: number, size: number, shape: PhotoShape, key: string) {
+  const zoomed = (ctx: CanvasRenderingContext2D, zoom: number, x: number, y: number, bw: number, bh: number, draw: () => void) => {
+    ctx.save();
+    if (zoom !== 1) {
+      const fx = x + bw * FOCUS_X;
+      const fy = y + bh * FOCUS_Y;
+      ctx.translate(fx, fy);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-fx, -fy);
+    }
+    draw();
+    ctx.restore();
+  };
+  if (shape === 'polaroid') {
+    // 台紙（影つき・傾き）は1回だけ描いておく。写真の入る場所は、傾きを含めて覚えておく
+    const tilt = tiltFor(key);
+    const W = size * 0.8;
+    const m = W * 0.06;
+    const mb = m * 3.2;
+    const photo = W - m * 2;
+    const H = m + photo + mb;
+    const paper = document.createElement('canvas');
+    paper.width = paper.height = size;
+    const pc = paper.getContext('2d')!;
+    pc.translate(size / 2, size / 2);
+    pc.rotate(tilt);
+    pc.shadowColor = 'rgba(0,0,0,0.5)';
+    pc.shadowBlur = size * 0.05;
+    pc.shadowOffsetY = size * 0.025;
+    const grad = pc.createLinearGradient(0, -H / 2, 0, H / 2);
+    grad.addColorStop(0, '#fbf9f4');
+    grad.addColorStop(1, '#efe9de');
+    pc.fillStyle = grad;
+    pc.fillRect(-W / 2, -H / 2, W, H);
+    const px = -W / 2 + m;
+    const py = -H / 2 + m;
+    return (ctx: CanvasRenderingContext2D, zoom = 1) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(paper, 0, 0);
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.rect(px, py, photo, photo);
+      ctx.clip();
+      zoomed(ctx, zoom, px, py, photo, photo, () => {
+        const s = Math.max(photo / w, photo / h);
+        ctx.drawImage(src, px + (photo - w * s) / 2, py + (photo - h * s) * 0.4, w * s, h * s);
+      });
+      ctx.restore();
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      ctx.rotate(tilt);
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.lineWidth = Math.max(1, size * 0.002);
+      ctx.strokeRect(px, py, photo, photo);
+      ctx.restore();
+    };
+  }
+  const mask = shape === 'circle' ? circleMask(size) : maskFor(shape, size);
+  return (ctx: CanvasRenderingContext2D, zoom = 1) => {
+    ctx.clearRect(0, 0, size, size);
+    zoomed(ctx, zoom, 0, 0, size, size, () => {
+      const s = Math.max(size / w, size / h);
+      ctx.drawImage(src, (size - w * s) / 2, (size - h * s) * 0.4, w * s, h * s);
+    });
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(mask, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+  };
+}
