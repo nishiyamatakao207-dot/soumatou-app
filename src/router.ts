@@ -21,7 +21,7 @@ export function parseRoute(hash: string): Route {
   const seg = path.split('/').filter(Boolean);
   if (seg[0] === 'new') {
     const q = new URLSearchParams(query);
-    // voice=1 は前の版の「声で入力」（今はキーボードの音声入力にそろえた）
+    // voice=1・kb=1 は前の版の「声で入力」（今は一覧の画面で話して入力する）
     return { name: 'new', keyboard: q.get('kb') === '1' || q.get('voice') === '1' };
   }
   if (seg[0] === 'feel' && seg[1]) return { name: 'feel', id: decodeURIComponent(seg[1]) };

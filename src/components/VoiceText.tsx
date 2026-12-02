@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardMicHint } from './KeyboardMicHint';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { VoiceSheet } from './VoiceSheet';
 import { noteMicHintShown, shouldShowMicHint } from '../lib/micHint';
 
 /**
- * 文字入力欄＋「声で入力」ボタン。
- * 「声で入力」は、iPhone のキーボードの音声入力（🎤）を使う：ボタンを押すと入力欄にカーソルを置いてキーボードを出し、
- * はじめの数回は「キーボードの🎤を押して話してください」と案内する。
+ * 文字入力欄＋「🎙 話して入力」ボタン。
+ * ボタンを押すと、画面の下から入力パネルが出て、すぐキーボードが出る（iPhone のキーボードの🎤で話す）。
+ * ＝「ボタン → キーボードの🎤」の2タップで話せる。
  * （アプリの中の音声認識は、iPhone で2回目以降に反応しなくなることがあるため使わない）
  */
 export function VoiceText({
@@ -14,53 +15,61 @@ export function VoiceText({
   placeholder,
   rows = 4,
   compact,
-  keyboardNow,
+  sheetTitle = '話して入力',
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   rows?: number;
   compact?: boolean;
-  /** 画面を開いたらすぐキーボードを出す（一覧の「声で入力」から来たとき） */
-  keyboardNow?: boolean;
+  /** 入力パネルの見出し */
+  sheetTitle?: string;
 }) {
-  const area = useRef<HTMLTextAreaElement>(null);
-  const [hint, setHint] = useState(false);
+  const sheetArea = useRef<HTMLTextAreaElement>(null);
+  const [sheet, setSheet] = useState<{ hint: boolean } | null>(null);
+  const open = useVoiceSheetOpener(sheetArea, (hint) => setSheet({ hint }));
 
-  /** キーボードを出して、案内を出す（ボタンを押したその場で呼ぶ：iPhone はそうしないとキーボードが出ない） */
-  const openKeyboard = () => {
+  return (
+    <div className={`voicetext ${compact ? 'compact' : ''}`}>
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} />
+      <button type="button" className={`btn mic ${compact ? 'small' : 'big'}`} onMouseDown={(e) => e.preventDefault()} onClick={open}>
+        🎙 話して入力
+      </button>
+      <p className="muted small voice-hint-text">キーボードの🎤で話すと、言葉が文字になります</p>
+      {sheet && (
+        <VoiceSheet
+          ref={sheetArea}
+          title={sheetTitle}
+          value={value}
+          onChange={onChange}
+          onClose={() => setSheet(null)}
+          placeholder={placeholder}
+          showHint={sheet.hint}
+          actions={
+            <button type="button" className="btn primary big" onClick={() => setSheet(null)}>
+              完了
+            </button>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * 「話して入力」パネルを開く処理を作る。
+ * iPhone は、ボタンのタップの処理の中で（待ったりページを移ったりせずに）入力欄を focus() したときだけキーボードを出す。
+ * そこで flushSync でパネルをその場で画面に出してから、すぐ focus() する。
+ */
+export function useVoiceSheetOpener(area: React.RefObject<HTMLTextAreaElement | null>, show: (hint: boolean) => void) {
+  return () => {
+    const hint = shouldShowMicHint();
+    if (hint) noteMicHintShown();
+    flushSync(() => show(hint));
     const el = area.current;
     if (!el) return;
     el.focus();
     // 書いてある文字の最後にカーソルを置く（続けて話せるように）
     el.setSelectionRange(el.value.length, el.value.length);
-    if (shouldShowMicHint()) {
-      noteMicHintShown();
-      setHint(true);
-    }
   };
-
-  useEffect(() => {
-    if (keyboardNow) openKeyboard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardNow]);
-
-  return (
-    <div className={`voicetext ${compact ? 'compact' : ''}`}>
-      <textarea
-        ref={area}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => setHint(false)}
-        rows={rows}
-        placeholder={placeholder}
-        enterKeyHint="done"
-      />
-      <button type="button" className={`btn mic ${compact ? 'small' : 'big'}`} onMouseDown={(e) => e.preventDefault()} onClick={openKeyboard}>
-        🎙 声で入力
-      </button>
-      <p className="muted small voice-hint-text">キーボードの🎤で話すと、言葉が文字になります</p>
-      {hint && <KeyboardMicHint onClose={() => setHint(false)} />}
-    </div>
-  );
 }

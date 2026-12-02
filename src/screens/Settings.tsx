@@ -76,9 +76,9 @@ export function Settings() {
         <section className="setting">
           <div className="setting-row" role="button" tabIndex={0} onClick={() => (resetMicHint(), setHintReset(true))}>
             <span>
-              <strong>「声で入力」の案内をもう一度出す</strong>
+              <strong>「話して入力」の案内をもう一度出す</strong>
               <small>
-                「声で入力」は、iPhoneのキーボードの🎤（音声入力）を使います。はじめの{MIC_HINT_TIMES}回だけ出る「キーボードの🎤を押して話してください」の案内を、また出します。
+                「話して入力」は、iPhoneのキーボードの🎤（音声入力）を使います。はじめの{MIC_HINT_TIMES}回だけ出る「キーボードの🎤を押して話してください」の案内を、また出します。
                 {hintReset && ' ✓ 次から出します'}
               </small>
             </span>

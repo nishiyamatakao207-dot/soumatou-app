@@ -76,7 +76,7 @@ function renderRoute(route: ReturnType<typeof useRoute>) {
         </>
       );
     case 'new':
-      return <Editor key={route.keyboard ? 'kb' : 'new'} keyboard={route.keyboard} />;
+      return <Editor key="new" />;
     case 'feel':
       return <AddFeeling id={route.id} />;
     case 'edit':

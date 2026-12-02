@@ -19,11 +19,8 @@ import { useSetting } from '../lib/settings';
 
 /**
  * 記録の作成・編集。
- * keyboard：一覧の「声で入力」から来たとき（気持ちの欄にキーボードを出して、🎤で話してもらう）
  */
-export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
-  /** キーボードの音声入力で、気持ちの欄を最初に出す（一覧の「声で入力」から来たとき・途中で切り替えたとき） */
-  const [kb] = useState(!!keyboard);
+export function Editor({ id }: { id?: string }) {
   /** 書きかけを取っておく場所（新しい記録／この記録） */
   const draftKey = id ? `edit:${id}` : 'new';
   /** 書きかけを戻したことの知らせ */
@@ -37,7 +34,6 @@ export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
   // 新しい記録では、前回使ったタグを最初から選んでおく
   const [tags, setTags] = useState<string[]>(() => (id ? [] : lastTags));
   const presetTags = !id && lastTags.length > 0;
-  // 「声で入力」：一覧のボタンで始めた録音の言葉を、気持ちの欄に入れていく
   const [date, setDate] = useState(() => Date.now());
   /** 日付を自分で変えたら、写真の撮影日で上書きしない */
   const [dateTouched, setDateTouched] = useState(false);
@@ -232,7 +228,7 @@ export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
         <button className="btn ghost" onClick={() => history.back()}>
           キャンセル
         </button>
-        <h1 className="title">{memory ? '思い出を編集' : kb ? '声で入力' : '思い出を記録'}</h1>
+        <h1 className="title">{memory ? '思い出を編集' : '思い出を記録'}</h1>
         <button className="btn primary" disabled={!canSave || (isLetter && !letterOk)} onClick={() => (isLetter ? setConfirmSeal(true) : save())}>
           保存
         </button>
@@ -268,12 +264,6 @@ export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
       )}
 
       <main className="form">
-        {kb && !memory && (
-          <section>
-            <h2 className="label">その時の気持ち</h2>
-            <VoiceText keyboardNow value={text} onChange={setText} rows={5} placeholder="一言でOK。写真・動画はこのあと選べます" />
-          </section>
-        )}
         {restored && (
           <p className="draft-note">
             前に書きかけて保存していなかった言葉を戻しました。
@@ -333,6 +323,7 @@ export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
                   </div>
                   <VoiceText
                     compact
+                    sheetTitle="この写真のコメント"
                     rows={3}
                     value={m.caption ?? ''}
                     onChange={(v) => setMedia((l) => l.map((x) => (x.id === m.id ? { ...x, caption: v } : x)))}
@@ -384,12 +375,8 @@ export function Editor({ id, keyboard }: { id?: string; keyboard?: boolean }) {
         </section>
 
         <section id="feeling-text">
-          {!(kb && !memory) && (
-            <>
-              <h2 className="label">その時の気持ち</h2>
-              <VoiceText value={text} onChange={setText} rows={4} placeholder="一言でOK。写真だけ先に保存して、あとから足すこともできます" />
-            </>
-          )}
+          <h2 className="label">その時の気持ち</h2>
+          <VoiceText sheetTitle="その時の気持ち" value={text} onChange={setText} rows={4} placeholder="一言でOK。写真だけ先に保存して、あとから足すこともできます" />
           <FeelingChips onPick={(w) => setText((t) => appendWord(t, w))} />
         </section>
 

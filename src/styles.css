@@ -705,3 +705,19 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .mic-bubble-arrow { position: absolute; right: 14px; bottom: -6px; font-size: 26px; font-weight: 800; color: #b9774a; animation: micPoint 1.2s ease-in-out infinite; }
 @keyframes micPoint { 50% { transform: translate(3px, 4px); } }
 .draft-note { margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 13px; background: var(--surface); border: 1px solid var(--line); }
+
+/* ---- 話して入力のパネル（画面の下から） ---- */
+.voice-sheet-wrap { position: fixed; inset: 0; z-index: 85; }
+.voice-sheet-backdrop { position: absolute; inset: 0; background: rgba(8,6,5,.55); animation: fadeIn .2s ease both; }
+.voice-sheet { position: absolute; left: 0; right: 0; margin: 0 auto; width: min(100%, 720px); display: grid; gap: 8px;
+  padding: 12px 14px calc(12px + var(--safe-bottom)); border-radius: 18px 18px 0 0; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 -8px 30px rgba(0,0,0,.4); animation: sheetUp .22s ease both; }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: .6; } }
+.voice-sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.voice-sheet textarea { width: 100%; min-height: 120px; max-height: 32dvh; font-size: 18px; line-height: 1.7; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--bg); color: var(--text); resize: none; }
+.voice-sheet-hint { position: relative; padding: 10px 40px 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.6; background: #fff4e0; color: #2a1a0c; }
+.voice-sheet-hint .mic-bubble-arrow { bottom: -8px; }
+.voice-sheet-help { margin: 0; font-size: 11.5px; color: var(--muted); }
+.voice-sheet-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.voice-sheet-actions .btn.big { flex: 1; max-width: 260px; }

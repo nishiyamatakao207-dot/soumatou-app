@@ -13,6 +13,7 @@ import { MonthPicker } from '../components/timeline/MonthPicker';
 import { MonthScrubber } from '../components/timeline/MonthScrubber';
 import { CalendarView } from '../components/timeline/CalendarView';
 import { HomeScreenTip, MoveFromSafariHint, SampleCard } from '../components/FirstRunCards';
+import { useQuickVoice } from '../components/QuickVoice';
 
 type View = 'list' | 'calendar';
 const VIEW_KEY = 'meguru.view';
@@ -133,16 +134,8 @@ export function Timeline({ query }: { query: string }) {
     };
   }, [groups, view]);
 
-  /**
-   * 「声で入力」：iPhone のキーボードの音声入力を使う。
-   * iPhone は、タップしたその場でないとキーボードを出せないので、ここで見えない入力欄にキーボードを出しておき、
-   * 次の画面の気持ちの欄へ引き継ぐ
-   */
-  const kbInput = useRef<HTMLInputElement>(null);
-  const recordVoice = () => {
-    kbInput.current?.focus();
-    navigate('/new?kb=1');
-  };
+  /** 「話して入力」：この画面の下から入力パネルを出して、すぐキーボードを出す（ボタン → キーボードの🎤 の2タップ） */
+  const quick = useQuickVoice(() => setDataVersion((n) => n + 1));
 
   const hasFilter = filter.tags.length > 0 || filter.period !== 'all' || searching;
   const calendarMonth = calMonth ?? groups[0]?.key ?? monthKeyOf(Date.now());
@@ -301,10 +294,10 @@ export function Timeline({ query }: { query: string }) {
         />
       )}
 
-      <input ref={kbInput} className="kb-catcher" aria-hidden="true" tabIndex={-1} />
+      {quick.sheet}
       <div className="record-bar">
-        <button className="btn primary big voice-btn" onClick={recordVoice}>
-          <span>🎙 声で入力</span>
+        <button className="btn primary big voice-btn" onMouseDown={(e) => e.preventDefault()} onClick={quick.open}>
+          <span>🎙 話して入力</span>
           <small className="voice-hint">話した言葉が文字になります</small>
         </button>
         <button className="btn big photo-btn" onClick={() => navigate('/new')} aria-label="思い出を記録">
