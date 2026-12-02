@@ -9,6 +9,7 @@ import { importFile, isVideoFile } from '../lib/media';
 import { formatBytes, lowSpace } from '../lib/storage';
 import { readSetting } from '../lib/settings';
 import { realMemoryCount } from '../lib/sample';
+import { pickPrompt, promptLead } from '../lib/prompts';
 import { VoiceText } from '../components/VoiceText';
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft';
 import { toLocalInput } from '../lib/format';
@@ -20,9 +21,11 @@ import { useSetting } from '../lib/settings';
 /**
  * 記録の作成・編集。
  */
-export function Editor({ id }: { id?: string }) {
+export function Editor({ id, prompt }: { id?: string; prompt?: string }) {
+  /** 思い出のお題（一覧のお題から開いたとき） */
+  const [odai, setOdai] = useState(prompt);
   /** 書きかけを取っておく場所（新しい記録／この記録） */
-  const draftKey = id ? `edit:${id}` : 'new';
+  const draftKey = id ? `edit:${id}` : prompt ? 'new-odai' : 'new';
   /** 書きかけを戻したことの知らせ */
   const [restored, setRestored] = useState(false);
   /** 書きかけを戻すまでは、取っておかない（空で上書きしないように） */
@@ -74,6 +77,12 @@ export function Editor({ id }: { id?: string }) {
   useEffect(() => {
     listTags().then(setKnownTags);
     if (!id) {
+      // お題から開いたとき：お題を書き出しに入れておく（続けて話したり書いたりできるように）
+      if (prompt) {
+        setText(promptLead(prompt));
+        draftReady.current = true;
+        return;
+      }
       // 新しい記録：前に書きかけて保存しなかった言葉があれば戻す
       const d = loadDraft('new');
       if (d?.text.trim()) {
@@ -264,6 +273,36 @@ export function Editor({ id }: { id?: string }) {
       )}
 
       <main className="form">
+        {odai && !memory && (
+          <div className="odai-bar">
+            <span>
+              <small>思い出のお題</small>
+              {odai}
+            </span>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                const next = pickPrompt(odai);
+                // 書き出しがお題のままなら、新しいお題に入れかえる
+                setText((t) => (t.startsWith(promptLead(odai)) ? promptLead(next) + t.slice(promptLead(odai).length) : t));
+                setOdai(next);
+              }}
+            >
+              ↻ 引き直す
+            </button>
+            <button
+              type="button"
+              className="link small"
+              onClick={() => {
+                setText((t) => (t.startsWith(promptLead(odai)) ? t.slice(promptLead(odai).length) : t));
+                setOdai(undefined);
+              }}
+            >
+              お題なし
+            </button>
+          </div>
+        )}
         {restored && (
           <p className="draft-note">
             前に書きかけて保存していなかった言葉を戻しました。
@@ -329,6 +368,15 @@ export function Editor({ id }: { id?: string }) {
                     onChange={(v) => setMedia((l) => l.map((x) => (x.id === m.id ? { ...x, caption: v } : x)))}
                     placeholder="一言でOK（例：うれしかった！）"
                   />
+                  {memory?.mediaIds.includes(m.id) && !m.missing && (
+                    <button
+                      type="button"
+                      className="btn small card-btn"
+                      onClick={() => navigate(`/card/${encodeURIComponent(m.id)}?c=${encodeURIComponent(m.caption?.trim() || text.trim())}`)}
+                    >
+                      🖼 1枚カードにする
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

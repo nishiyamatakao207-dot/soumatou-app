@@ -32,9 +32,11 @@ export interface Settings {
   autoLongCaption: boolean;
   /** 動画を取り込むとき、720p に縮めて保存する */
   videoCompress: boolean;
+  /** 1枚カードの隅に小さく「めぐる」と入れる */
+  cardMark: boolean;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true };
+const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

@@ -23,6 +23,8 @@ export interface FilterState {
   memory?: string;
   /** キーワード検索（気持ちの言葉とタグ） */
   q?: string;
+  /** この記録たちだけ（ひとめぐりで流れた思い出を「家族に送る」とき） */
+  ids?: string[];
 }
 
 /** 2/29 の記録は、うるう年でない年は 2/28 に出す */
@@ -34,7 +36,8 @@ export function monthDaysFor(day: string, year = new Date().getFullYear()): stri
 export const EMPTY_FILTER: FilterState = { tags: [], period: 'all' };
 
 export function toMemoryFilter(f: FilterState): MemoryFilter {
-  const base = baseMemoryFilter(f);
+  let base = baseMemoryFilter(f);
+  if (f.ids?.length) base = { ...base, memoryIds: f.ids };
   return f.q?.trim() ? { ...base, keyword: f.q.trim() } : base;
 }
 
@@ -73,6 +76,7 @@ export function filterToQuery(f: FilterState): string {
   if (f.day) q.set('day', f.day);
   if (f.memory) q.set('memory', f.memory);
   if (f.q?.trim()) q.set('q', f.q.trim());
+  if (f.ids?.length) q.set('ids', f.ids.join(','));
   return q.toString();
 }
 
@@ -86,11 +90,13 @@ export function filterFromQuery(s: string): FilterState {
     day: q.get('day') ?? undefined,
     memory: q.get('memory') ?? undefined,
     q: q.get('q') ?? undefined,
+    ids: q.get('ids')?.split(',').filter(Boolean),
   };
 }
 
 export function describeFilter(f: FilterState): string {
   if (f.memory) return f.memory === 'sample-memory' ? 'サンプルの思い出' : '未来への手紙';
+  if (f.ids?.length) return `えらんだ思い出（${f.ids.length}件）`;
   if (f.day) {
     const [m, d] = f.day.split('-').map(Number);
     return `◯年前の今日（${m}月${d}日）`;

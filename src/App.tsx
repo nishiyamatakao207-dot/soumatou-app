@@ -11,6 +11,7 @@ import { AddFeeling } from './screens/AddFeeling';
 import { Settings } from './screens/Settings';
 import { Letter } from './screens/Letter';
 import { Backup } from './screens/Backup';
+import { Card } from './screens/Card';
 import { readSetting } from './lib/settings';
 import { DIGEST_AGAIN_MS, digestAvailable } from './lib/digest';
 import { shouldAnnounce } from './lib/onThisDay';
@@ -68,6 +69,8 @@ export function App() {
 
 function renderRoute(route: ReturnType<typeof useRoute>) {
   switch (route.name) {
+    case 'card':
+      return <Card key={route.mediaId} mediaId={route.mediaId} caption={route.caption} />;
     case 'guide':
       return (
         <>
@@ -76,7 +79,7 @@ function renderRoute(route: ReturnType<typeof useRoute>) {
         </>
       );
     case 'new':
-      return <Editor key="new" />;
+      return <Editor key={`new-${route.prompt ?? ''}`} prompt={route.prompt} />;
     case 'feel':
       return <AddFeeling id={route.id} />;
     case 'edit':

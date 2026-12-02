@@ -14,6 +14,7 @@ import { MonthScrubber } from '../components/timeline/MonthScrubber';
 import { CalendarView } from '../components/timeline/CalendarView';
 import { HomeScreenTip, MoveFromSafariHint, SampleCard } from '../components/FirstRunCards';
 import { useQuickVoice } from '../components/QuickVoice';
+import { PromptCard } from '../components/PromptCard';
 
 type View = 'list' | 'calendar';
 const VIEW_KEY = 'meguru.view';
@@ -211,6 +212,7 @@ export function Timeline({ query }: { query: string }) {
           <LetterShelf />
           <OnThisDayCard />
           <BackupReminder />
+          <PromptCard />
         </>
       )}
 

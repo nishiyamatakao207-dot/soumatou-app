@@ -85,7 +85,7 @@ export interface DatedItem {
 export async function listDatedItems(filter?: MemoryFilter): Promise<DatedItem[]> {
   // 封をした手紙は、日付が来て開けるまで、再生・一覧・ひとめぐりなどに出さない
   const memories = (await listMemories(filter ? { tags: filter.tags } : undefined)).filter(
-    (m) => !isSealed(m) && (!filter?.memoryId || m.id === filter.memoryId),
+    (m) => !isSealed(m) && (!filter?.memoryId || m.id === filter.memoryId) && (!filter?.memoryIds || filter.memoryIds.includes(m.id)),
   );
   // 写真・動画の情報と「ファイルがあるか」は、記録ごとに読まず、まとめて1回で読む（数千件でも速く）
   const [rows, fileIds] = await Promise.all([db.media.toArray(), db.files.toCollection().primaryKeys()]);

@@ -721,3 +721,37 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .voice-sheet-help { margin: 0; font-size: 11.5px; color: var(--muted); }
 .voice-sheet-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
 .voice-sheet-actions .btn.big { flex: 1; max-width: 260px; }
+
+/* ---- 再生のあとの案内 ---- */
+.after-play { width: min(92%, 380px); display: grid; justify-items: center; gap: 12px; text-align: center; }
+.after-sub { margin: 0; font-size: 13px; color: rgba(255,243,223,.7); }
+.after-actions { display: grid; gap: 8px; width: 100%; }
+.after-btn { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid rgba(255,243,223,.28); background: rgba(255,243,223,.08);
+  color: #fff3df; font-size: 15px; }
+.after-row { display: flex; justify-content: center; gap: 8px; }
+.after-row .btn { color: rgba(255,243,223,.85); }
+.after-pick { width: 100%; display: grid; gap: 8px; }
+.after-list { display: grid; gap: 6px; max-height: 46dvh; overflow-y: auto; }
+.after-item { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 12px; border: 1px solid rgba(255,243,223,.2);
+  background: rgba(20,16,13,.6); color: #fff3df; text-align: left; font-size: 14px; }
+.after-item .thumb { width: 52px; flex: none; }
+.after-item small { display: block; font-size: 11px; color: rgba(255,243,223,.6); }
+
+/* ---- 思い出のお題 ---- */
+.prompt-card { margin: 10px 16px 0; display: flex; gap: 6px; }
+.prompt-main { flex: 1; display: grid; gap: 1px; text-align: left; padding: 10px 14px; border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--surface); color: var(--text); }
+.prompt-main small { font-size: 11px; color: var(--muted); letter-spacing: .08em; }
+.prompt-main span { font-size: 16px; }
+.prompt-main em { font-style: normal; font-size: 12px; color: var(--accent); }
+.prompt-again { flex: none; width: 46px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 18px; }
+.odai-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.odai-bar > span { flex: 1; display: grid; font-size: 16px; }
+.odai-bar small { font-size: 11px; color: var(--muted); }
+
+/* ---- 1枚カード ---- */
+.card-btn { justify-self: start; }
+.card-screen { gap: 12px; }
+.card-preview { width: min(100%, 360px); aspect-ratio: 9 / 16; justify-self: center; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); background: var(--surface); }
+.card-preview.loading { display: grid; place-items: center; color: var(--muted); }

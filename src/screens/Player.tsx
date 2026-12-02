@@ -13,6 +13,7 @@ import { DEFAULT_PALETTE, extractPalette, type Palette } from '../lib/palette';
 import { CircleImage, CircleVideo } from '../components/Circle';
 import { BgmPicker } from '../components/BgmPicker';
 import { BgmPlayer } from '../lib/bgm';
+import { AfterPlay } from '../components/AfterPlay';
 import { PhotoTimePicker, usePhotoTiming } from '../components/PhotoTimePicker';
 import { videoAudio } from '../lib/videoSound';
 import { BG_FADE_MS, FADE_MS, MOTES, VIDEO_MAX_MS, PHOTO_MS, buildSlides, driftMs, photoDwell, place, type Slide } from '../lib/movie';
@@ -223,10 +224,6 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   useEffect(() => {
     if (finished) bgm.current?.fadeOut(2.5);
     // ひとめぐりは、終わったら一覧へ
-    if (finished && digest) {
-      const t = setTimeout(() => navigate('/', true), 2600);
-      return () => clearTimeout(t);
-    }
   }, [finished, digest]);
   // 音のある動画が流れている間は BGM を小さく
   const curIsVideo = slides?.[cur]?.media?.kind === 'video';
@@ -464,23 +461,15 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
         </button>
       )}
 
-      {finished && digest && (
+      {finished && (
         <div className="ending">
-          <p className="ending-title small">今日のひとめぐり</p>
-          <p className="muted">また明日も、思い出がめぐってきます</p>
-        </div>
-      )}
-      {finished && !digest && (
-        <div className="ending">
-          <p className="ending-title">おしまい</p>
-          <div className="row">
-            <button className="btn primary" onClick={restart}>
-              ↻ もう一度
-            </button>
-            <button className="btn" onClick={() => history.back()}>
-              一覧へ戻る
-            </button>
-          </div>
+          <AfterPlay
+            slides={slides}
+            digest={!!digest}
+            filter={filter}
+            onRestart={digest ? undefined : restart}
+            onClose={() => (digest ? navigate('/', true) : history.back())}
+          />
         </div>
       )}
     </div>

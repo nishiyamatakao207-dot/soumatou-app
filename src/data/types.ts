@@ -80,4 +80,6 @@ export interface MemoryFilter {
   memoryId?: string;
   /** キーワード：気持ちの言葉とタグから探す */
   keyword?: string;
+  /** この記録たちだけ（ひとめぐりで流れた思い出を送るとき） */
+  memoryIds?: string[];
 }
