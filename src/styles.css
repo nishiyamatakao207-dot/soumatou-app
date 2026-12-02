@@ -799,3 +799,28 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .cal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .cal-cell { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .play-record { justify-self: start; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+
+/* ---- バックアップを作っている間の画面 ---- */
+.backup-sheet-wrap { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(8,6,5,.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.backup-sheet { width: min(100%, 460px); max-height: calc(100dvh - 32px); overflow-y: auto; display: grid; gap: 12px;
+  padding: 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.backup-sheet h2 { margin: 0; font-size: 18px; }
+.backup-sheet p { margin: 0; }
+.backup-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.backup-steps li { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.backup-steps li.done { color: #9fd5ae; }
+.backup-steps li.now { background: color-mix(in srgb, var(--accent) 25%, var(--surface-2)); color: var(--text); font-weight: 600; }
+.backup-now { font-size: 16px; font-weight: 600; }
+.backup-pct { font-variant-numeric: tabular-nums; }
+.backup-keep { padding: 10px 12px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
+.backup-sheet-actions { display: grid; gap: 10px; }
+.backup-files { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.backup-files li span:last-child { white-space: nowrap; }
+.backup-files li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); word-break: break-all; }
+.backup-files li.saved { color: #9fd5ae; }
+.backup-guide { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); line-height: 1.6; }
+.backup-sheet details summary { cursor: pointer; color: var(--muted); }
+.backup-sheet details .btn { margin-top: 8px; width: 100%; }
+.backup-warn { margin: 0 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--danger) 50%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface)); line-height: 1.6; }
