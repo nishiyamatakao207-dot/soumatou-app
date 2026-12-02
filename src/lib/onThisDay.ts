@@ -42,7 +42,7 @@ const set = (k: string, v: string) => {
 
 export async function findOnThisDay(now = Date.now()): Promise<OnThisDay | null> {
   const day = monthDayOf(now);
-  const items = await listDatedItems(toMemoryFilter({ tags: [], period: 'all', day }));
+  const items = (await listDatedItems(toMemoryFilter({ tags: [], period: 'all', day }))).filter((it) => !it.memory.sample);
   if (!items.length) return null;
   const thisYear = new Date(now).getFullYear();
   const yearsAgo = [...new Set(items.map((it) => thisYear - new Date(it.date).getFullYear()))].filter((n) => n > 0).sort((a, b) => a - b);

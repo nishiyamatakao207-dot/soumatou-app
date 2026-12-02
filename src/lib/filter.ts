@@ -90,7 +90,7 @@ export function filterFromQuery(s: string): FilterState {
 }
 
 export function describeFilter(f: FilterState): string {
-  if (f.memory) return '未来への手紙';
+  if (f.memory) return f.memory === 'sample-memory' ? 'サンプルの思い出' : '未来への手紙';
   if (f.day) {
     const [m, d] = f.day.split('-').map(Number);
     return `◯年前の今日（${m}月${d}日）`;

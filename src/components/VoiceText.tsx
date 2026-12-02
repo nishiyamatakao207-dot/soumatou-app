@@ -37,6 +37,10 @@ export function VoiceText({
     area.current?.focus();
     setHint(true);
   }, [keyboardNow]);
+  // 声で入力に失敗したら、その場で文字入力欄に切り替える（入力欄を目立たせ、カーソルを置く）
+  useEffect(() => {
+    if (speech.error) area.current?.focus({ preventScroll: true });
+  }, [speech.error]);
 
   /** キーボードを出して、🎤の案内を出す（ボタンを押したその場で呼ぶ：iPhone はそうしないとキーボードが出ない） */
   const openKeyboard = () => {
@@ -48,6 +52,7 @@ export function VoiceText({
     <div className={`voicetext ${compact ? 'compact' : ''}`}>
       <textarea
         ref={area}
+        className={speech.error ? 'attention' : undefined}
         value={value + (speech.interim ? (value ? '。' : '') + speech.interim : '')}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => setHint(false)}
@@ -86,12 +91,17 @@ export function VoiceText({
 export function VoiceError({ message, onKeyboard }: { message: string; onKeyboard: () => void }) {
   return (
     <div className="voice-error">
-      <p className="error small">{message}</p>
+      <p className="voice-error-lead">
+        <b>キーボードのマイクボタン🎤でも入力できます。</b>
+        <br />
+        入力欄をタップして、キーボードの🎤を押して話してください。
+      </p>
       <button type="button" className="btn small primary" onMouseDown={(e) => e.preventDefault()} onClick={onKeyboard}>
-        ⌨ キーボードの音声入力で話す
+        ⌨ 文字の入力欄で話す
       </button>
       <p className="muted small">
-        iPhoneのキーボードの🎤を使います。何回続けても安定して使えます。
+        声で入力できなかった理由：{message}
+        <br />
         <a href="#/voicecheck">原因を調べる（音声入力の診断）</a>
       </p>
     </div>

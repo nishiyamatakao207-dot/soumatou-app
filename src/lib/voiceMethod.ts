@@ -62,4 +62,4 @@ export function switchToKeyboardVoice() {
   listeners.forEach((f) => f());
 }
 
-export const KEYBOARD_HINT = 'キーボードの🎤（マイク）を押して話してください。話した言葉がここに入ります。🎤が見つからないときは、iPhoneの「設定」→「一般」→「キーボード」→「音声入力」をオンにしてください';
+export const KEYBOARD_HINT = 'キーボードの🎤（マイク）を押して話してください。話した言葉がここに入ります。🎤が見つからないときは、iPhoneの「設定」→「一般」→「キーボード」→「音声入力」をオンにしてください（iPhone本体の音声入力です）';

@@ -14,7 +14,8 @@ export type Route =
   | { name: 'letter'; id: string }
   | { name: 'settings' }
   | { name: 'backup' }
-  | { name: 'voicecheck' };
+  | { name: 'voicecheck' }
+  | { name: 'guide'; a2hs: boolean };
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
@@ -32,6 +33,7 @@ export function parseRoute(hash: string): Route {
   if (seg[0] === 'settings') return { name: 'settings' };
   if (seg[0] === 'backup') return { name: 'backup' };
   if (seg[0] === 'voicecheck') return { name: 'voicecheck' };
+  if (seg[0] === 'guide') return { name: 'guide', a2hs: new URLSearchParams(query).get('step') === 'a2hs' };
   return { name: 'timeline', query };
 }
 

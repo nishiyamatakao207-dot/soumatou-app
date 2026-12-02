@@ -14,6 +14,7 @@ import { EntryCard } from '../components/timeline/EntryCard';
 import { MonthPicker } from '../components/timeline/MonthPicker';
 import { MonthScrubber } from '../components/timeline/MonthScrubber';
 import { CalendarView } from '../components/timeline/CalendarView';
+import { HomeScreenTip, MoveFromSafariHint, SampleCard } from '../components/FirstRunCards';
 
 type View = 'list' | 'calendar';
 const VIEW_KEY = 'meguru.view';
@@ -39,16 +40,23 @@ export function Timeline({ query }: { query: string }) {
   const [calMonth, setCalMonth] = useState<string>();
   const [current, setCurrent] = useState<string>();
 
+  /** サンプルを入れた・消したときに読み直す */
+  const [dataVersion, setDataVersion] = useState(0);
+  useEffect(() => {
+    const on = () => setDataVersion((n) => n + 1);
+    window.addEventListener('meguru-data-changed', on);
+    return () => window.removeEventListener('meguru-data-changed', on);
+  }, []);
   useEffect(() => {
     let alive = true;
     listDatedItems(toMemoryFilter(filter)).then((items) => alive && setEntries(toEntries(items)));
     return () => {
       alive = false;
     };
-  }, [filter]);
+  }, [filter, dataVersion]);
   useEffect(() => {
     listTags().then(setTags);
-  }, []);
+  }, [dataVersion]);
 
   const setFilter = (f: FilterState) => navigate(`/?${filterToQuery(f)}`, true);
   const setView = (v: View) => {
@@ -208,6 +216,8 @@ export function Timeline({ query }: { query: string }) {
 
       {!searching && (
         <>
+          <HomeScreenTip />
+          <SampleCard />
           <StarSky />
           <LetterShelf />
           <OnThisDayCard />
@@ -262,7 +272,8 @@ export function Timeline({ query }: { query: string }) {
             ) : (
               <>
                 <p className="empty-title">最初の思い出を残しましょう</p>
-                <p className="muted">写真や動画と、その時の気持ちを記録すると、あとで思い出ムービーとして見返せます。</p>
+                <p className="muted">写真や動画と、その時の気持ちを記録すると、あとで思い出ムービーとして見返せます。写真だけでも保存できます。</p>
+                <MoveFromSafariHint />
               </>
             )}
           </div>

@@ -24,7 +24,7 @@ function shuffle<T>(a: T[]): T[] {
  * 写真が少なすぎるときは null。
  */
 export async function pickDigest(): Promise<DatedItem[] | null> {
-  const photos = (await listDatedItems()).filter((it) => it.media?.kind === 'photo' && !it.media.missing);
+  const photos = (await listDatedItems()).filter((it) => it.media?.kind === 'photo' && !it.media.missing && !it.memory.sample);
   if (photos.length < DIGEST_MIN) return null;
   const byMemory = new Map<string, DatedItem[]>();
   for (const p of shuffle(photos)) {
@@ -47,5 +47,5 @@ export async function pickDigest(): Promise<DatedItem[] | null> {
 /** 写真が足りているか（設定画面の「今すぐ見る」用） */
 export async function digestAvailable(): Promise<boolean> {
   const items = await listDatedItems();
-  return items.filter((it) => it.media?.kind === 'photo' && !it.media.missing).length >= DIGEST_MIN;
+  return items.filter((it) => it.media?.kind === 'photo' && !it.media.missing && !it.memory.sample).length >= DIGEST_MIN;
 }

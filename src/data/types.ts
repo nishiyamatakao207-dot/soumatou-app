@@ -16,6 +16,8 @@ export interface Memory {
   letterTo?: string;
   /** 未来への手紙：開けた日時（開けたあとは普通の記録になる） */
   openedAt?: number;
+  /** はじめて開いたときに入れる、お試し用のサンプルの記録 */
+  sample?: boolean;
 }
 
 export type MediaKind = 'photo' | 'video';

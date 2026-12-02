@@ -8,6 +8,7 @@ import { TagPicker } from '../components/TagPicker';
 import { importFile, isVideoFile } from '../lib/media';
 import { formatBytes, lowSpace } from '../lib/storage';
 import { readSetting } from '../lib/settings';
+import { realMemoryCount } from '../lib/sample';
 import { VoiceError, VoiceText } from '../components/VoiceText';
 import { switchToKeyboardVoice } from '../lib/voiceMethod';
 import { toLocalInput } from '../lib/format';
@@ -49,6 +50,11 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
   useEffect(() => {
     lowSpace().then(setSpaceLeft);
   }, []);
+  /** はじめての記録（サンプル以外にまだ記録がない）：細かい設定はたたんでおく */
+  const [firstRecord, setFirstRecord] = useState(false);
+  useEffect(() => {
+    if (!id) realMemoryCount().then((n) => setFirstRecord(n === 0));
+  }, [id]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // 未来への手紙
   const [isLetter, setIsLetter] = useState(false);
@@ -283,6 +289,7 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
         )}
         <section>
           <h2 className="label">写真・動画</h2>
+          {!memory && <p className="easy-hint">📷 写真だけでも保存できます。✎ 気持ちは、あとから足せます。</p>}
           <div className="media-list">
             {media.map((m, i) => (
               <div key={m.id} className="media-row">
@@ -382,6 +389,9 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
           <FeelingChips onPick={(w) => setText((t) => appendWord(t, w))} />
         </section>
 
+        {(() => {
+          const details = (
+            <>
         <section>
           <h2 className="label">記録の日付</h2>
           <input
@@ -439,6 +449,28 @@ export function Editor({ id, voice, keyboard }: { id?: string; voice?: boolean; 
               </div>
             )}
           </section>
+        )}
+
+            </>
+          );
+          // はじめての記録では、日付・タグ・手紙などの細かい設定はたたんでおく（そのままで保存できる）
+          return firstRecord && !isLetter ? (
+            <details className="more-settings">
+              <summary>細かい設定（日付・タグ・未来への手紙）は、そのままでも大丈夫です</summary>
+              {details}
+            </details>
+          ) : (
+            details
+          );
+        })()}
+
+        {!memory && (
+          <div className="save-bottom">
+            <button className="btn primary big" disabled={!canSave || (isLetter && !letterOk)} onClick={() => (isLetter ? setConfirmSeal(true) : save())}>
+              保存する
+            </button>
+            <p className="muted small">{media.length ? '写真だけでも保存できます。気持ちはあとから足せます。' : '写真を選ぶか、一言書くと保存できます。'}</p>
+          </div>
         )}
 
         {notice && <p className="error">{notice}</p>}

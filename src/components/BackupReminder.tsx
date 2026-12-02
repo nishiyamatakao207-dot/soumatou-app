@@ -14,6 +14,7 @@ export function BackupReminder() {
       let total = 0;
       let fresh = 0;
       await db.memories.each((m) => {
+        if (m.sample) return; // サンプルは数えない
         total++;
         if (m.createdAt > last) fresh++;
       });

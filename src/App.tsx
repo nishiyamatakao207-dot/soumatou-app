@@ -1,4 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Onboarding } from './components/Onboarding';
+import { markOnboarded, onboarded } from './lib/firstRun';
+import { ensureSamples } from './lib/sample';
 import { navigate, useRoute } from './router';
 import { Timeline } from './screens/Timeline';
 import { Editor } from './screens/Editor';
@@ -16,7 +19,8 @@ import { readyLettersToAnnounce } from './lib/letterNotice';
 
 /** 一覧画面にいるときだけ、「今日のひとめぐり」に切り替える */
 async function maybeShowDigest() {
-  if (!readSetting('dailyDigest')) return;
+  // はじめての案内が終わるまでは流さない
+  if (!readSetting('dailyDigest') || !onboarded()) return;
   const h = location.hash.replace(/^#/, '');
   const onTimeline = h === '' || h === '/' || h.startsWith('/?');
   if (!onTimeline) return;
@@ -28,6 +32,12 @@ async function maybeShowDigest() {
 
 export function App() {
   const route = useRoute();
+  /** はじめて開いたときの案内を出すか */
+  const [firstGuide, setFirstGuide] = useState(() => !onboarded());
+  // はじめて開いたとき（記録がまだないとき）、サンプルの思い出を入れる
+  useEffect(() => {
+    void ensureSamples().catch(() => {});
+  }, []);
 
   // アプリを開いたとき・しばらくぶりに戻ってきたときに流す
   useEffect(() => {
@@ -41,7 +51,31 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
+  const screen = renderRoute(route);
+  return (
+    <>
+      {screen}
+      {firstGuide && route.name === 'timeline' && (
+        <Onboarding
+          onDone={() => {
+            markOnboarded();
+            setFirstGuide(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function renderRoute(route: ReturnType<typeof useRoute>) {
   switch (route.name) {
+    case 'guide':
+      return (
+        <>
+          <Timeline query="" />
+          <Onboarding mode={route.a2hs ? 'a2hs' : 'review'} onDone={() => history.back()} />
+        </>
+      );
     case 'new':
       return <Editor key={route.voice ? 'voice' : route.keyboard ? 'kb' : 'new'} voice={route.voice} keyboard={route.keyboard} />;
     case 'feel':

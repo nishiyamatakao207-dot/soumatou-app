@@ -104,6 +104,15 @@ export function Settings() {
           </div>
         </section>
         <section className="setting">
+          <div className="setting-row" onClick={() => navigate('/guide')} role="button" tabIndex={0}>
+            <span>
+              <strong>使い方の案内を見る</strong>
+              <small>はじめに出た案内（記録の保存場所・ホーム画面への追加・バックアップ）をもう一度見られます</small>
+            </span>
+            <span className="chev">›</span>
+          </div>
+        </section>
+        <section className="setting">
           <StorageCard />
         </section>
         <section className="setting">
