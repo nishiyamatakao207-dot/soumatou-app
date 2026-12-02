@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deleteMemory, getMediaFor, getMemory, isSealed, listTags, newId, saveMemory } from '../data/repository';
 import { dayStart, tomorrow, yearsLater } from '../lib/letter';
 import { navigate } from '../router';
+import { filterToQuery } from '../lib/filter';
 import type { DateSource, MediaDraft, Memory } from '../data/types';
 import { Thumb } from '../components/Thumb';
 import { TagPicker } from '../components/TagPicker';
@@ -302,6 +303,11 @@ export function Editor({ id, prompt }: { id?: string; prompt?: string }) {
               お題なし
             </button>
           </div>
+        )}
+        {memory && memory.mediaIds.length > 0 && (
+          <button type="button" className="btn play-record" onClick={() => navigate(`/play?${filterToQuery({ tags: [], period: 'all', memory: memory.id })}`)}>
+            ▶ この記録をめぐる
+          </button>
         )}
         {restored && (
           <p className="draft-note">

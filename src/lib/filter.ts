@@ -95,15 +95,60 @@ export function filterFromQuery(s: string): FilterState {
 }
 
 export function describeFilter(f: FilterState): string {
-  if (f.memory) return f.memory === 'sample-memory' ? 'サンプルの思い出' : '未来への手紙';
+  if (f.memory) return f.memory === 'sample-memory' ? 'サンプルの思い出' : 'この思い出';
   if (f.ids?.length) return `えらんだ思い出（${f.ids.length}件）`;
   if (f.day) {
     const [m, d] = f.day.split('-').map(Number);
     return `◯年前の今日（${m}月${d}日）`;
   }
   const parts: string[] = [];
-  if (f.period !== 'all') parts.push(f.period === 'custom' ? `${f.from ?? ''}〜${f.to ?? ''}` : PERIOD_LABELS[f.period]);
+  if (f.period !== 'all') parts.push(f.period === 'custom' ? describeRange(f.from, f.to) : PERIOD_LABELS[f.period]);
   if (f.tags.length) parts.push(f.tags.map((t) => `#${t}`).join(' '));
   if (f.q?.trim()) parts.push(`「${f.q.trim()}」で検索`);
   return parts.join(' ・ ') || 'すべての思い出';
 }
+
+/** 'YYYY-MM-DD' → [年, 月, 日] */
+const ymd = (s: string) => s.split('-').map(Number) as [number, number, number];
+
+/**
+ * 期間を読みやすく：
+ * 「2026年8月15日」「2026年8月14日〜16日」「2026年8月30日〜9月2日」「2026年8月」「2025年12月30日〜2026年1月3日」
+ */
+export function describeRange(from?: string, to?: string): string {
+  if (!from && !to) return 'すべての期間';
+  if (!from) return `〜${describeRange(to, to)}`;
+  if (!to) return `${describeRange(from, from)}〜`;
+  const [y1, m1, d1] = ymd(from);
+  const [y2, m2, d2] = ymd(to);
+  if (from === to) return `${y1}年${m1}月${d1}日`;
+  // まるごと1か月
+  if (y1 === y2 && m1 === m2 && d1 === 1 && d2 === new Date(y2, m2, 0).getDate()) return `${y1}年${m1}月`;
+  if (y1 === y2 && m1 === m2) return `${y1}年${m1}月${d1}日〜${d2}日`;
+  if (y1 === y2) return `${y1}年${m1}月${d1}日〜${m2}月${d2}日`;
+  return `${y1}年${m1}月${d1}日〜${y2}年${m2}月${d2}日`;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 日付（ミリ秒）→ 'YYYY-MM-DD'（この端末の時刻で） */
+export const dateKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/**
+ * 今の絞り込み（タグ・言葉）はそのままで、期間だけを変えた条件。
+ * 「この日をめぐる」「この月をめぐる」「この期間をめぐる」に使う（例：8月の「子ども」だけ）
+ */
+export function withRange(f: FilterState, from: string, to: string): FilterState {
+  return { tags: f.tags, q: f.q, period: 'custom', from, to };
+}
+
+/** 'YYYY-MM'（月）→ その月の最初と最後の日 */
+export function monthRange(month: string): [string, string] {
+  const [y, m] = month.split('-').map(Number);
+  return [`${y}-${pad(m)}-01`, `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`];
+}
+
+/** 期間を指定して再生する画面のアドレス */
+export const playUrl = (f: FilterState) => `/play?${filterToQuery(f)}`;

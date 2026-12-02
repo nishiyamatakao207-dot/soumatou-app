@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { dateKey, monthRange, playUrl, withRange, type FilterState } from '../../lib/filter';
 import { Thumb } from '../Thumb';
 import { EntryCard } from './EntryCard';
 import { monthLabel, type Entry } from '../../lib/entries';
@@ -13,7 +14,10 @@ export function CalendarView({
   month,
   onMonth,
   onPickMonth,
+  filter,
 }: {
+  /** 今の絞り込み（タグ・言葉）。「この日をめぐる」でも使う */
+  filter: FilterState;
   entries: Entry[];
   /** 'YYYY-MM' */
   month: string;
@@ -49,10 +53,36 @@ export function CalendarView({
     onMonth(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  const tap = (key: string) => {
+  /** その日をめぐる（今のタグ・言葉の絞り込みはそのまま） */
+  const playDay = (key: string) => {
     const list = byDay.get(key);
     if (!list?.length) return;
-    // 1つだけならすぐ開く。いくつかあれば、下に並べて選んでもらう
+    const d = dateKey(list[0].date);
+    navigate(playUrl(withRange(filter, d, d)));
+  };
+  // 日付の長押しで、その日をめぐる
+  const press = useRef<{ timer: number; fired: boolean } | null>(null);
+  const startPress = (key: string) => {
+    if (!byDay.get(key)?.length) return;
+    press.current = { fired: false, timer: window.setTimeout(() => {
+      if (press.current) press.current.fired = true;
+      navigator.vibrate?.(15);
+      playDay(key);
+    }, 550) };
+  };
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+  };
+
+  const tap = (key: string) => {
+    // 長押しで再生したときは、タップとしては扱わない
+    if (press.current?.fired) {
+      press.current = null;
+      return;
+    }
+    const list = byDay.get(key);
+    if (!list?.length) return;
+    // 1つだけならすぐ開く。いくつかあれば、下に並べて選んでもらう（「この日をめぐる」もそこに）
     if (list.length === 1) navigate(`/edit/${encodeURIComponent(list[0].memory.id)}`);
     else setSelected(selected === key ? null : key);
   };
@@ -87,6 +117,11 @@ export function CalendarView({
               key={key}
               className={`cal-cell ${n ? 'has' : ''} ${key === today ? 'today' : ''} ${key === selected ? 'on' : ''}`}
               onClick={() => tap(key)}
+              onPointerDown={() => startPress(key)}
+              onPointerUp={endPress}
+              onPointerLeave={endPress}
+              onPointerCancel={endPress}
+              onContextMenu={(e) => e.preventDefault()}
               disabled={!n}
               aria-label={`${m}月${d}日${n ? `・記録${n}件` : ''}`}
             >
@@ -97,9 +132,22 @@ export function CalendarView({
           );
         })}
       </div>
+      {count > 0 && (
+        <div className="cal-actions">
+          <button className="play-chip" onClick={() => navigate(playUrl(withRange(filter, ...monthRange(month))))}>
+            ▶ この月をめぐる
+          </button>
+          <span className="muted small">日付を長押しすると、その日をめぐります</span>
+        </div>
+      )}
       {selected && byDay.get(selected) && (
         <div className="cal-list">
-          <p className="muted small">この日の記録（{byDay.get(selected)!.length}件）</p>
+          <div className="day-head">
+            <span>この日の記録（{byDay.get(selected)!.length}件）</span>
+            <button className="play-chip" onClick={() => playDay(selected)}>
+              ▶ この日をめぐる
+            </button>
+          </div>
           {byDay.get(selected)!.map((e) => (
             <EntryCard key={e.key} e={e} />
           ))}

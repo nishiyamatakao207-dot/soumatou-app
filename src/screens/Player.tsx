@@ -353,6 +353,14 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
     else setPaused((p) => !p);
   };
 
+  /** 何を流しているか（「2026年8月14日〜16日」など。再生前の画面と、再生の始まりに小さく出す） */
+  const playTitle =
+    filter.memory && filter.memory !== 'sample-memory'
+      ? slides?.[0]?.memory.sealedUntil
+        ? '未来への手紙'
+        : `この思い出${slides?.[0] ? `（${formatDate(slides[0].memory.date)}）` : ''}`
+      : describeFilter(filter);
+
   if (!slides) return <div className="player" />;
 
   if (!slides.length) {
@@ -371,7 +379,7 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
       <div className="player center intro">
         <div className="intro-mark" />
         <p className="intro-brand">めぐる</p>
-        <p className="intro-sub">{describeFilter(filter)}</p>
+        <p className="intro-sub">{playTitle}</p>
         <p className="intro-count">
           {formatDate(slides[0].date)}
           {slides.at(-1)!.date - slides[0].date > 864e5 / 2 && <> 〜 {formatDate(slides.at(-1)!.date)}</>}
@@ -434,6 +442,8 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
       <AccentLayer key={`accent-${current.key}`} slide={current} palette={palettes[current.key]} mode={seasonMode} intervalMs={photoIntervalMs(current, timing)} />
 
       <div className="stage" onClick={finished ? undefined : onTap}>
+        {/* 再生の始まりに、何を流しているかを小さく出して、ふわっと消す */}
+        {!digest && <div className="play-title">{playTitle}</div>}
         {current.memory.tags.length > 0 && (
           <div key={current.memory.id} className="memory-date">
             <span>{current.memory.tags.map((t) => `#${t}`).join('  ')}</span>

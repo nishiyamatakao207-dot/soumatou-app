@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listDatedItems, listTags } from '../data/repository';
 import { FilterBar } from '../components/FilterBar';
-import { describeFilter, filterFromQuery, filterToQuery, toMemoryFilter, type FilterState } from '../lib/filter';
+import { dateKey, describeFilter, filterFromQuery, filterToQuery, monthRange, playUrl, toMemoryFilter, withRange, type FilterState } from '../lib/filter';
+import { RangePlay } from '../components/RangePlay';
 import { groupByMonth, monthKeyOf, monthLabel, toEntries, type Entry } from '../lib/entries';
 import { navigate } from '../router';
 import { StarSky } from '../components/StarSky';
@@ -17,6 +18,10 @@ import { useQuickVoice } from '../components/QuickVoice';
 import { PromptCard } from '../components/PromptCard';
 
 type View = 'list' | 'calendar';
+
+const dayFmt = new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' });
+/** 日の見出し（例：8月15日(金)） */
+const dayLabel = (ms: number) => dayFmt.format(ms);
 const VIEW_KEY = 'meguru.view';
 const readView = (): View => {
   try {
@@ -217,6 +222,7 @@ export function Timeline({ query }: { query: string }) {
       )}
 
       <FilterBar value={filter} onChange={setFilter} tags={tags} />
+      {!!entries?.length && <RangePlay filter={filter} latest={entries[0]?.date} />}
       {hasFilter && (
         <div className="filter-note">
           <span>
@@ -270,17 +276,33 @@ export function Timeline({ query }: { query: string }) {
           </div>
         )}
         {view === 'calendar' && !!entries?.length && (
-          <CalendarView entries={shown} month={calendarMonth} onMonth={setCalMonth} onPickMonth={() => setPicker(true)} />
+          <CalendarView entries={shown} month={calendarMonth} onMonth={setCalMonth} onPickMonth={() => setPicker(true)} filter={filter} />
         )}
         {view === 'list' &&
           groups.map((g) => (
             <section key={g.key} id={`m-${g.key}`} className="month-section">
-              <button className="month" onClick={() => setPicker(true)} aria-label={`${monthLabel(g.key)}（タップで年・月を選んで移動）`}>
-                {monthLabel(g.key)}
-                <span className="month-count">{g.items.length}件 ▾</span>
-              </button>
-              {g.items.map((e) => (
-                <EntryCard key={e.key} e={e} />
+              <div className="month">
+                <button className="month-title" onClick={() => setPicker(true)} aria-label={`${monthLabel(g.key)}（タップで年・月を選んで移動）`}>
+                  {monthLabel(g.key)}
+                  <span className="month-count">{g.items.length}件 ▾</span>
+                </button>
+                <button className="play-chip" onClick={() => navigate(playUrl(withRange(filter, ...monthRange(g.key))))}>
+                  ▶ この月をめぐる
+                </button>
+              </div>
+              {g.items.map((e, k) => (
+                <div key={e.key} className="entry-wrap">
+                  {/* 日付が変わるところに、その日の見出しと「この日をめぐる」 */}
+                  {(k === 0 || g.items[k - 1].day !== e.day) && (
+                    <div className="day-head">
+                      <span>{dayLabel(e.date)}</span>
+                      <button className="play-chip small" onClick={() => navigate(playUrl(withRange(filter, dateKey(e.date), dateKey(e.date))))}>
+                        ▶ この日をめぐる
+                      </button>
+                    </div>
+                  )}
+                  <EntryCard e={e} />
+                </div>
               ))}
             </section>
           ))}
