@@ -16,7 +16,7 @@ export default defineConfig({
     !process.env.ARTIFACT &&
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['meguru-icon-180.png'],
       manifest: {
         name: 'めぐる — 声と写真の思い出ムービー',
         short_name: 'めぐる',
@@ -29,9 +29,9 @@ export default defineConfig({
         background_color: '#14110f',
         theme_color: '#14110f',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'meguru-icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'meguru-icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'meguru-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
