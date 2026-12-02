@@ -2,9 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { migrateLegacyMedia, requestPersistentStorage } from './data/repository';
+import { clearOldBgmCache } from './lib/music';
 import './styles.css';
 
 requestPersistentStorage();
+// 前の版でアプリの中で作ったBGMの取り置きは、もう使わないので片づける
+void clearOldBgmCache();
 
 /* 新しい版が届いたら、開いた直後だけ自動で読み込み直す。
  * アプリは一度取っておいた古い画面から開くため、新しい版が届いても、その回は古いまま表示される。

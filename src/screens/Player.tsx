@@ -280,7 +280,7 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   }, [paused, finished]);
   useEffect(() => bgm.current?.setMuted(muted), [muted]);
   useEffect(() => {
-    if (finished) bgm.current?.fadeOut(2.5);
+    if (finished) bgm.current?.fadeOut();
     // ひとめぐりは、終わったら一覧へ
   }, [finished, digest]);
   // 音のある動画が流れている間は BGM を小さく

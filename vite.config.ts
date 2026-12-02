@@ -38,6 +38,12 @@ export default defineConfig({
         // 字幕の手書き風フォント（Google Fonts）は、一度読み込んだら端末に取っておく（次からは電波がなくても使える）
         runtimeCaching: [
           {
+            // BGM の曲（public/bgm）。一度読み込んだら端末に取っておく（次からは電波がなくても鳴る）
+            urlPattern: ({ url }) => url.pathname.includes('/bgm/') && url.pathname.endsWith('.mp3'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'bgm-tracks', expiration: { maxEntries: 12 } },
+          },
+          {
             urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com',
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'caption-font-css', expiration: { maxEntries: 30 } },

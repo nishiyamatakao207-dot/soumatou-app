@@ -22,7 +22,7 @@ export function BgmPicker({ dark }: { dark?: boolean }) {
     setPreparing(false);
   };
   useEffect(() => stopPreview, []);
-  // 選んだ曲を前もって作っておく（初めての曲は少し時間がかかるため）
+  // 選んだ曲を前もって読み込んでおく
   useEffect(() => warmUp(bgm), [bgm]);
 
   const choose = (v: BgmChoice) => {
@@ -110,7 +110,7 @@ export function BgmPicker({ dark }: { dark?: boolean }) {
         </p>
       )}
       {busy && <p className="bgm-note">読み込み中…</p>}
-      {preparing && <p className="bgm-note">♪ 曲を準備中…（初めての曲は数秒〜十数秒かかります）</p>}
+      {preparing && <p className="bgm-note">♪ 曲を読み込み中…</p>}
       {previewing && !preparing && <p className="bgm-note">♪ 再生中（聞こえないときは、音量ボタンで音を上げてください）</p>}
       {error && <p className="error small">{error}</p>}
       <input ref={fileRef} type="file" accept="audio/*" hidden onChange={(e) => (onFile(e.target.files), (e.target.value = ''))} />

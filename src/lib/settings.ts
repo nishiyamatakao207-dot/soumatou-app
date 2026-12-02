@@ -45,7 +45,7 @@ export interface Settings {
   captionFont: CaptionFont;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle', captionFont: 'default' };
+const DEFAULTS: Settings = { showDate: true, bgm: 'yasuragi', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle', captionFont: 'default' };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

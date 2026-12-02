@@ -174,6 +174,7 @@ export function Settings() {
           </div>
         </section>
         <p className="muted small app-version">めぐる　版：{__BUILD__}</p>
+        <p className="muted small app-version">BGM：Geminiで作成</p>
       </main>
     </div>
   );

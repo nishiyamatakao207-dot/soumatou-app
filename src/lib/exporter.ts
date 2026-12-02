@@ -32,7 +32,7 @@ import {
   type Slide,
 } from './movie';
 import { DEFAULT_PALETTE, extractPalette, type Palette } from './palette';
-import { BGM_VOLUME, DUCK, bgmBuffer } from './bgm';
+import { BGM_VOLUME, DUCK, END_FADE, bgmBuffer, bgmSegments, segmentGain } from './bgm';
 import { SAMPLE_RATE, audioReadbackNoisy, type BgmChoice } from './music';
 import { SEASON_TINT, type Season } from './season';
 import { ACCENT_SEASON, accentAlpha, accentFor, accentShow, type AccentDot, type SeasonMode } from './seasonAccent';
@@ -946,17 +946,17 @@ async function buildSoundtrack(slides: Slide[], timing: Timing, bgm: BgmChoice, 
   return { bgm: bgmBuf, bgmWanted: bgm !== 'none', clips, total: timing.total, notes };
 }
 
-/** 時刻 t（ミリ秒）の BGM の音量：最初はふわっと、最後はゆっくり消える。動画の音の間は小さく */
+/** 時刻 t（ミリ秒）の BGM の音量：最後は END_FADE 秒かけて消える。動画の音の間は小さく。
+ * （曲の頭のフェードインは音源に入っているので、ここでは足さない） */
 function bgmGainAt(t: number, s: Soundtrack): number {
-  const fadeIn = clamp01(t / 2000);
-  const fadeOut = clamp01((s.total - t) / 3000);
+  const fadeOut = clamp01((s.total - t) / (END_FADE * 1000));
   let duck = 1;
   for (const c of s.clips) {
     // 前後 0.6 秒でなめらかに小さく／大きく
     const k = Math.min(clamp01((t - (c.from - 600)) / 600), clamp01((c.to + 600 - t) / 600));
     duck = Math.min(duck, 1 - k * (1 - DUCK));
   }
-  return BGM_VOLUME * Math.min(fadeIn, fadeOut) * duck;
+  return BGM_VOLUME * fadeOut * duck;
 }
 
 /** 音のある区間 [fromMs, toMs) を演奏した結果を返す（オフラインで、実時間より速く） */
@@ -964,13 +964,10 @@ async function renderSound(s: Soundtrack, fromMs: number, toMs: number): Promise
   const frames = Math.round(((toMs - fromMs) / 1000) * SAMPLE_RATE);
   const ctx = new OfflineAudioContext(2, frames, SAMPLE_RATE);
   if (s.bgm) {
-    const src = ctx.createBufferSource();
-    src.buffer = s.bgm;
-    src.loop = true;
-    const g = ctx.createGain();
-    for (let t = fromMs; t <= toMs; t += 100) g.gain.setValueAtTime(bgmGainAt(t, s), (t - fromMs) / 1000);
-    src.connect(g).connect(ctx.destination);
-    src.start(0, (fromMs / 1000) % s.bgm.duration);
+    const master = ctx.createGain();
+    for (let t = fromMs; t <= toMs; t += 100) master.gain.setValueAtTime(bgmGainAt(t, s), (t - fromMs) / 1000);
+    master.connect(ctx.destination);
+    scheduleBgmSegments(ctx, master, s, fromMs / 1000, toMs / 1000, 0);
   }
   for (const c of s.clips) {
     if (c.to <= fromMs || c.from >= toMs) continue;
@@ -989,18 +986,39 @@ async function renderSound(s: Soundtrack, fromMs: number, toMs: number): Promise
   return ctx.startRendering();
 }
 
+/**
+ * BGM のくり返しを予約する（再生画面と同じつなぎ方：終わりと始まりを3秒重ねる）。
+ * 走馬灯の [from, to) 秒の部分を、AudioContext の時刻 at から鳴らす。
+ */
+function scheduleBgmSegments(ctx: BaseAudioContext, dest: AudioNode, s: Soundtrack, from: number, to: number, at: number) {
+  const buf = s.bgm!;
+  const total = s.total / 1000;
+  const segs = bgmSegments(buf.duration, total);
+  const nodes: AudioScheduledSourceNode[] = [];
+  segs.forEach((seg, i) => {
+    if (seg.end <= from || seg.start >= to) return;
+    const hasNext = i + 1 < segs.length;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    const a = Math.max(seg.start, from);
+    const b = Math.min(seg.end, to);
+    for (let t = a; t <= b + 0.05; t += 0.05) g.gain.setValueAtTime(segmentGain(seg, t, hasNext), at + Math.max(0, t - from));
+    src.connect(g).connect(dest);
+    src.start(at + (a - from), a - seg.start, b - a);
+    nodes.push(src);
+  });
+  return nodes;
+}
+
 /** 実時間の録画用：音を AudioContext に予約して流す */
 function scheduleRealtimeSound(ctx: AudioContext, dest: AudioNode, s: Soundtrack, at: number) {
   const nodes: AudioScheduledSourceNode[] = [];
   if (s.bgm) {
-    const src = ctx.createBufferSource();
-    src.buffer = s.bgm;
-    src.loop = true;
-    const g = ctx.createGain();
-    for (let t = 0; t <= s.total; t += 100) g.gain.setValueAtTime(bgmGainAt(t, s), at + t / 1000);
-    src.connect(g).connect(dest);
-    src.start(at);
-    nodes.push(src);
+    const master = ctx.createGain();
+    for (let t = 0; t <= s.total; t += 100) master.gain.setValueAtTime(bgmGainAt(t, s), at + t / 1000);
+    master.connect(dest);
+    nodes.push(...scheduleBgmSegments(ctx, master, s, 0, s.total / 1000, at));
   }
   for (const c of s.clips) {
     const src = ctx.createBufferSource();
@@ -1933,4 +1951,12 @@ async function recordRealtime(
     durationSec: total / 1000,
     audioIncluded: !!audio,
   };
+}
+
+/** 動作確認用：書き出しと同じやり方で、BGM だけを total ミリ秒ぶん組み立てる（動画の音なし） */
+export async function mixBgmForCheck(choice: BgmChoice, totalMs: number): Promise<AudioBuffer | null> {
+  const ctx = new OfflineAudioContext(2, 1, SAMPLE_RATE);
+  const bgm = await bgmBuffer(choice, ctx);
+  if (!bgm) return null;
+  return renderSound({ bgm, bgmWanted: true, clips: [], total: totalMs, notes: new Map() }, 0, totalMs);
 }
