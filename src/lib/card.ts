@@ -4,6 +4,7 @@ import { drawShaped, type PhotoShape } from './shape';
 import { SEASON_TINT } from './season';
 import { ACCENT_SEASON, accentDots, accentFor, type SeasonMode } from './seasonAccent';
 import type { Slide } from './movie';
+import { CAPTION_FONTS, canvasFont, type CaptionFont } from './captionFont';
 import { formatDot } from './format';
 
 /* 1枚カード：記録の中の写真1枚を、走馬灯と同じ見た目（写真の形・ぼかした背景・季節の色と粒・字幕・日付）で
@@ -18,6 +19,9 @@ export interface CardOptions {
   shape: PhotoShape;
   /** 季節の光（設定） */
   seasonMode: SeasonMode;
+  /** 字幕の文字（設定）と、読み込めたか */
+  captionFont: CaptionFont;
+  fontOk: boolean;
   showDate: boolean;
   /** 隅に小さく「めぐる」と入れる */
   mark: boolean;
@@ -197,10 +201,13 @@ export function drawCard(src: CardSource, o: CardOptions): HTMLCanvasElement {
 
   // 写真（選んだ形で）・日付・字幕を、ひとかたまりで縦の真ん中あたりに置く
   const size = Math.round(W * 0.84);
-  ctx.font = `48px ${FONT}`;
+  // 字幕の文字（手書き風など）。フォントによる大きさの見え方の違いをそろえる
+  const capFont = canvasFont(o.captionFont, 48, o.fontOk);
+  const lineH = 80 * (o.fontOk ? CAPTION_FONTS[o.captionFont].scale : 1);
+  ctx.font = capFont;
   const lines = src.caption ? wrap(ctx, src.caption, W * 0.8, 5) : [];
   const gap = o.shape === 'polaroid' ? 10 : -10;
-  const block = size + gap + (o.showDate ? 70 : 0) + lines.length * 80 + (lines.length ? 20 : 0);
+  const block = size + gap + (o.showDate ? 70 : 0) + lines.length * lineH + (lines.length ? 20 : 0);
   const py = Math.max(230, Math.round((H - block) / 2 - 40));
   const photo = document.createElement('canvas');
   photo.width = photo.height = size;
@@ -213,8 +220,8 @@ export function drawCard(src: CardSource, o: CardOptions): HTMLCanvasElement {
     shadowText(ctx, formatDot(src.date), W / 2, y + 20, 'rgba(255,246,232,0.7)', 16);
     y += 70;
   }
-  ctx.font = `48px ${FONT}`;
-  lines.forEach((line, n) => shadowText(ctx, line, W / 2, y + 30 + n * 80, '#fbf3e6', 22));
+  ctx.font = capFont;
+  lines.forEach((line, n) => shadowText(ctx, line, W / 2, y + 30 + n * lineH, '#fbf3e6', 22));
 
   // 隅に小さく「めぐる」
   if (o.mark) {

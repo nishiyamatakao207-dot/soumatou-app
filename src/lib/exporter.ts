@@ -37,6 +37,7 @@ import { SAMPLE_RATE, audioReadbackNoisy, type BgmChoice } from './music';
 import { SEASON_TINT, type Season } from './season';
 import { ACCENT_SEASON, accentAlpha, accentFor, accentShow, type AccentDot, type SeasonMode } from './seasonAccent';
 import { effectiveMotion, frameAt, planMotions, type Motion } from './motion';
+import { CAPTION_FONTS, canvasFont, ensureCaptionFont, type CaptionFont } from './captionFont';
 
 /* 思い出ムービーを動画ファイル（MP4）にする。
  *
@@ -132,6 +133,8 @@ export interface ExportReport {
   fileHasVideo: boolean | null;
   /** 音について、気をつけること */
   audioNote?: string;
+  /** 字幕の文字について（選んだ文字を読み込めなかったとき） */
+  fontNote?: string;
   device: string;
 }
 
@@ -147,6 +150,8 @@ export interface ExportOptions {
   seasonMode: SeasonMode;
   /** 写真の動き（設定） */
   photoMotion: 'gentle' | 'still';
+  /** 字幕の文字（設定） */
+  captionFont: CaptionFont;
   quality: ExportQuality;
   mode: ExportMode;
   /** 動画素材の元の音（子どもの声など）を入れる */
@@ -600,14 +605,23 @@ function shadowText(ctx: CanvasRenderingContext2D, text: string, x: number, y: n
 }
 
 /** 字幕（日付とコメント）を、影つきで1回だけ描いておく */
-function renderCaption(slide: Slide, pl: Placement, shape: PhotoShape, showDate: boolean): Prepared['caption'] {
+/** 字幕の文字（設定で選んだもの）。読み込めなかったときは ok=false（いつもの文字で書き出す） */
+interface CaptionFontUse {
+  id: CaptionFont;
+  ok: boolean;
+}
+
+function renderCaption(slide: Slide, pl: Placement, shape: PhotoShape, showDate: boolean, cf: CaptionFontUse): Prepared['caption'] {
+  // 字幕の大きさ（フォントによって大きさの見え方が違うので、そろえる）
+  const fs = cf.ok ? 16 * CAPTION_FONTS[cf.id].scale : 16;
+  const capFont = canvasFont(cf.id, 16, cf.ok);
   const hasComment = !!slide.comment && !!slide.media;
   if (!hasComment && !showDate) return undefined;
   const PAD = 18; // 影の分の余白
   const measure = canvas(1, 1).getContext('2d')!;
-  measure.font = `16px ${FONT}`;
+  measure.font = capFont;
   const lines = hasComment ? wrap(measure, slide.comment, pl.commentWidth, 4) : [];
-  const lh = 16 * 1.75;
+  const lh = fs * 1.75;
   const dateH = showDate ? 12 * 1.6 + 2 : 0;
   const w = pl.commentWidth + PAD * 2;
   const h = dateH + lines.length * lh + PAD * 2;
@@ -624,9 +638,9 @@ function renderCaption(slide: Slide, pl: Placement, shape: PhotoShape, showDate:
     shadowText(ctx, formatDot(slide.date), cx, y + 2, 'rgba(255,246,232,0.62)', 'rgba(0,0,0,0.8)', 10 * (SCALE / 2));
     y += dateH;
   }
-  ctx.font = `16px ${FONT}`;
+  ctx.font = capFont;
   setSpacing(ctx, 0);
-  lines.forEach((line, n) => shadowText(ctx, line, cx, y + n * lh + (lh - 16) / 2, '#fbf3e6', 'rgba(0,0,0,0.85)', 12 * (SCALE / 2)));
+  lines.forEach((line, n) => shadowText(ctx, line, cx, y + n * lh + (lh - fs) / 2, '#fbf3e6', 'rgba(0,0,0,0.85)', 12 * (SCALE / 2)));
   return { canvas: c, x: pl.x + pl.commentLeft - PAD, y: pl.y + pl.d * CAPTION_TOP[shape] - 6 - PAD, w, h };
 }
 
@@ -702,12 +716,12 @@ async function prepare(
   slide: Slide,
   shape: PhotoShape,
   showDate: boolean,
-  opts: { videoTimes?: number[]; realtime: boolean; seasonMode: SeasonMode; motion?: Motion },
+  opts: { videoTimes?: number[]; realtime: boolean; seasonMode: SeasonMode; motion?: Motion; captionFont: CaptionFontUse },
 ): Promise<Prepared> {
   const placement = place(slide.key, LW, LH);
   const px = Math.round(placement.d * SCALE);
   const media = slide.media;
-  const caption = renderCaption(slide, placement, shape, showDate);
+  const caption = renderCaption(slide, placement, shape, showDate, opts.captionFont);
   // 背景にうっすら重ねる季節の色：再生画面と同じく、季節がはっきりしているときだけ
   const seasonFor = (pal: Palette): Season | null => {
     const a = accentFor(slide, pal, opts.seasonMode);
@@ -1035,6 +1049,8 @@ class Renderer {
     private seasonMode: SeasonMode = 'auto',
     /** 写真の動き（再生を始めるときに、全部の写真の動きを決めておく：再生画面と同じ決め方） */
     private motions: Map<string, Motion> = new Map(),
+    /** 字幕の文字 */
+    private captionFont: CaptionFontUse = { id: 'default', ok: true },
   ) {
     this.canvas = canvas(W, H);
     this.ctx = this.canvas.getContext('2d', { alpha: false }) ?? this.canvas.getContext('2d')!;
@@ -1107,6 +1123,7 @@ class Renderer {
         realtime: this.realtime,
         seasonMode: this.seasonMode,
         motion: this.motions.get(s.key),
+        captionFont: this.captionFont,
         videoTimes: isVideo && !this.realtime ? this.videoTimes(i) : undefined,
       }).then((r) => {
         this.ready.set(i, r);
@@ -1685,7 +1702,13 @@ export async function exportMovie(o: ExportOptions): Promise<ExportResult> {
   }
   if (realtime && !canRecordRealtime()) throw new Error('この端末・ブラウザは動画の書き出しに対応していません');
 
-  const r = new Renderer(o.slides, o.showDate, o.shape, realtime, prof, o.timing, o.seasonMode, planMotions(o.slides, o.timing, effectiveMotion(o.photoMotion)));
+  // 字幕のフォントを、字幕に使う文字の分だけ読み込んでから描く（読み込めないときは、いつもの文字で）
+  o.onProgress({ ratio: 0, label: '字幕の文字を用意しています…' });
+  const fontOk = await ensureCaptionFont(o.captionFont, o.slides.map((s) => s.comment), 12000);
+  const r = new Renderer(o.slides, o.showDate, o.shape, realtime, prof, o.timing, o.seasonMode, planMotions(o.slides, o.timing, effectiveMotion(o.photoMotion)), {
+    id: o.captionFont,
+    ok: fontOk,
+  });
   try {
     o.onProgress({ ratio: 0, label: '素材を確かめています…' });
     prof.mark();
@@ -1726,6 +1749,7 @@ export async function exportMovie(o: ExportOptions): Promise<ExportResult> {
       fileHasAudio: check.audio,
       fileHasVideo: check.video,
       audioNote,
+      fontNote: o.captionFont !== 'default' && !fontOk ? `字幕の文字（${CAPTION_FONTS[o.captionFont].label}）を読み込めなかったため、いつもの文字で書き出しました` : undefined,
       device: deviceLabel(),
     };
     const stats: ExportStats = {

@@ -52,6 +52,7 @@ export function Export({ query }: { query: string }) {
   const [shape] = useSetting('photoShape');
   const [seasonMode] = useSetting('seasonMode');
   const [photoMotion] = useSetting('photoMotion');
+  const [captionFont] = useSetting('captionFont');
   const [phase, setPhase] = useState<Phase>({ kind: 'ready' });
   const [notice, setNotice] = useState<string>();
   const abort = useRef<AbortController | null>(null);
@@ -138,6 +139,7 @@ export function Export({ query }: { query: string }) {
         timing,
         seasonMode,
         photoMotion,
+        captionFont,
         quality: effectiveQuality,
         mode: effectiveMode,
         audioCtx,
@@ -401,6 +403,7 @@ function ExportCheck({ result }: { result: ExportResult }) {
         {r.fileHasAudio === false && r.bgm != null && <li>✕ できあがった動画に音が入っていません</li>}
       </ul>
       {result.report.audioNote && <p className="error small">音について：{result.report.audioNote}</p>}
+      {result.report.fontNote && <p className="error small">{result.report.fontNote}</p>}
       {r.videos.length > 0 && (
         <details>
           <summary>動画素材ごとの結果</summary>

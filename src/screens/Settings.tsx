@@ -3,6 +3,7 @@ import { BgmPicker } from '../components/BgmPicker';
 import { ShapePicker } from '../components/ShapePicker';
 import { PhotoTimePicker } from '../components/PhotoTimePicker';
 import { StorageCard } from '../components/StorageCard';
+import { CaptionFontPicker } from '../components/CaptionFontPicker';
 import { SEASON_MODE_OPTIONS } from '../lib/seasonAccent';
 import { prefersReducedMotion } from '../lib/motion';
 import { MIC_HINT_TIMES, resetMicHint } from '../lib/micHint';
@@ -73,6 +74,9 @@ export function Settings() {
         </section>
         <section className="setting">
           <PhotoTimePicker />
+        </section>
+        <section className="setting">
+          <CaptionFontPicker />
         </section>
         <section className="setting">
           <fieldset className="choice bare">

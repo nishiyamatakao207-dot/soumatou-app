@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cardBlob, drawCard, loadCardSource, type CardSource } from '../lib/card';
 import { SHAPE_OPTIONS, type PhotoShape } from '../lib/shape';
+import { ensureCaptionFont } from '../lib/captionFont';
 import { useSetting } from '../lib/settings';
 
 /** 1枚カードを作って、共有・保存する画面 */
@@ -11,6 +12,7 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
   const [showDate, setShowDate] = useState(true);
   const [mark, setMark] = useSetting('cardMark');
   const [seasonMode] = useSetting('seasonMode');
+  const [captionFont] = useSetting('captionFont');
   const [src, setSrc] = useState<CardSource | null | undefined>();
   const [made, setMade] = useState<{ file: File; url: string }>();
   const [notice, setNotice] = useState<string>();
@@ -23,7 +25,10 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
     let alive = true;
     let url = '';
     (async () => {
-      const blob = await cardBlob(drawCard(src, { shape, showDate, mark, seasonMode }));
+      // 字幕の文字を、字幕の分だけ読み込んでから描く（読み込めないときは、いつもの文字で）
+      const fontOk = await ensureCaptionFont(captionFont, [src.caption]);
+      if (!alive) return;
+      const blob = await cardBlob(drawCard(src, { shape, showDate, mark, seasonMode, captionFont, fontOk }));
       if (!alive) return;
       const d = new Date(src.date);
       const name = `meguru_card_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg`;
@@ -34,7 +39,7 @@ export function Card({ mediaId, caption }: { mediaId: string; caption?: string }
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src, shape, showDate, mark, seasonMode]);
+  }, [src, shape, showDate, mark, seasonMode, captionFont]);
 
   const canShare = !!made && typeof navigator.canShare === 'function' && navigator.canShare({ files: [made.file] });
   async function share() {

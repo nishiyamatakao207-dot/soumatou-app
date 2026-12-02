@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { migrateBgm, type BgmChoice } from './music';
 import type { SeasonMode } from './seasonAccent';
 import type { MotionMode } from './motion';
+import type { CaptionFont } from './captionFont';
 import type { PhotoShape } from './shape';
 import type { ExportMode, ExportQuality } from './exporter';
 
@@ -40,9 +41,11 @@ export interface Settings {
   seasonMode: SeasonMode;
   /** 写真の動き：ゆっくり動く／動かさない */
   photoMotion: MotionMode;
+  /** 字幕（気持ちの言葉）の文字 */
+  captionFont: CaptionFont;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle' };
+const DEFAULTS: Settings = { showDate: true, bgm: 'calm', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle', captionFont: 'default' };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

@@ -192,7 +192,7 @@ input, textarea, select { font: inherit; color: var(--text); }
 .slide-caption { position: absolute; margin: 0; text-align: center; animation: commentIn 1.6s ease .9s both; }
 .slide-date { margin: 0 0 2px; font-size: 12px; letter-spacing: .12em; color: rgba(255,246,232,.62);
   font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(0,0,0,.8); }
-.slide-comment { margin: 0; font-size: clamp(16px, 4.3vw, 21px); line-height: 1.75; color: #fbf3e6;
+.slide-comment { margin: 0; font-size: calc(clamp(16px, 4.3vw, 21px) * var(--cap-scale, 1)); line-height: 1.75; color: #fbf3e6;
   text-shadow: 0 0 12px rgba(0,0,0,.85), 0 0 28px rgba(0,0,0,.5);
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes commentIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -769,3 +769,8 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 @keyframes accentDrift { from { transform: translate3d(0, 0, 0) scale(.85); } to { transform: translate3d(var(--dx), var(--dy), 0) scale(1.1); } }
 .is-paused .accent-layer, .is-paused .accent-out, .is-paused .accent-layer span { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .accent-layer span { animation: none; } }
+
+/* ---- 字幕の文字 ---- */
+.font-row .font-sample { display: block; margin-top: 4px; padding: 8px 12px; border-radius: 10px; line-height: 1.6;
+  background: linear-gradient(135deg, #3a2b33, #1f2a3a); color: #fbf3e6; text-shadow: 0 0 10px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.85); }
+.font-row.on .font-sample { box-shadow: 0 0 0 2px var(--accent); }

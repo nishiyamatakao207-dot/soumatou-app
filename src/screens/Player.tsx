@@ -7,6 +7,7 @@ import { pickDigest } from '../lib/digest';
 import { tintCss } from '../lib/season';
 import { ACCENT_DELAY_MS, ACCENT_END_EARLY_MS, ACCENT_FADE_MS, ACCENT_SEASON, accentFor, accentShow, type SeasonMode } from '../lib/seasonAccent';
 import { effectiveMotion, planMotions, type Motion } from '../lib/motion';
+import { CAPTION_FONTS, captionFamily, ensureCaptionFont } from '../lib/captionFont';
 import { CAPTION_TOP, type PhotoShape } from '../lib/shape';
 import { navigate } from '../router';
 import { useStoredUrl } from '../lib/useStoredUrl';
@@ -74,6 +75,9 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
   /** 再生中のメニュー（表示時間） */
   const [menu, setMenu] = useState(false);
   const [seasonMode] = useSetting('seasonMode');
+  const [captionFont] = useSetting('captionFont');
+  /** 字幕のフォントが読み込めたか（読み込めないときは、いつもの文字で表示する） */
+  const [fontOk, setFontOk] = useState(false);
   const [photoMotion] = useSetting('photoMotion');
   const bgm = useRef<BgmPlayer | null>(null);
   /** 音の出口ができた（タップで音を起こした）ら増える */
@@ -116,6 +120,21 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
     },
     [slides],
   );
+  // 字幕のフォントを、字幕に使う文字の分だけ読み込む（「はじめる」の画面のうちに）
+  useEffect(() => {
+    if (!slides) return;
+    let alive = true;
+    setFontOk(false);
+    ensureCaptionFont(captionFont, slides.map((s) => s.comment)).then((ok) => alive && setFontOk(ok));
+    return () => {
+      alive = false;
+    };
+  }, [slides, captionFont]);
+  const captionStyle: React.CSSProperties | undefined =
+    fontOk && captionFont !== 'default'
+      ? ({ fontFamily: captionFamily(captionFont), fontWeight: CAPTION_FONTS[captionFont].weight, ['--cap-scale' as string]: CAPTION_FONTS[captionFont].scale } as React.CSSProperties)
+      : undefined;
+
   // ---- 写真の動き（ゆっくり寄る・引く）：再生を始めるときに、全部の写真の動きを決めておく
   const motions = useMemo(
     () => (slides ? planMotions(slides, timing, effectiveMotion(photoMotion)) : new Map<string, Motion>()),
@@ -442,6 +461,7 @@ export function Player({ query, digest }: { query: string; digest?: boolean }) {
                 onVideo={isCur ? setCurVideo : undefined}
                 motion={motions.get(sl.key)}
                 getProgress={progressOf(sl.key)}
+                captionStyle={captionStyle}
                 showDate={showDate}
                 ago={!!filter.day}
                 shape={shape}
@@ -545,7 +565,10 @@ function SlideView({
   onVideo,
   motion,
   getProgress,
+  captionStyle,
 }: {
+  /** 字幕の文字（手書き風など） */
+  captionStyle?: React.CSSProperties;
   onVideo?: (v: HTMLVideoElement | null) => void;
   /** 写真の動き（ゆっくり寄る・引く） */
   motion?: Motion;
@@ -616,7 +639,11 @@ function SlideView({
                 {ago && ` ・ ${new Date().getFullYear() - new Date(slide.date).getFullYear()}年前`}
               </p>
             )}
-            {slide.comment && media && <p className="slide-comment">{slide.comment}</p>}
+            {slide.comment && media && (
+              <p className="slide-comment" style={captionStyle}>
+                {slide.comment}
+              </p>
+            )}
           </div>
         )}
       </div>
