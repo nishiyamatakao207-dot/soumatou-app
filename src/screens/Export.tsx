@@ -16,6 +16,18 @@ type Phase = { kind: 'ready' } | { kind: 'working'; progress: ExportProgress } |
 
 const loadExporter = () => import('../lib/exporter');
 
+/** LINEで「動画」として送れる長さの上限（これを超えると途中で切れることがある） */
+const LINE_LIMIT_SEC = 5 * 60;
+
+/** 5分を超えるときの注意。LINEで「ファイル」として送れば、長さで切られずに送れる */
+function LineLengthNote() {
+  return (
+    <p className="error small export-warn">
+      ⚠ 5分を超えます（LINEでは途中で切れることがあります）。切らずに送りたいときは、「端末に保存する」で保存してから、LINEのトークの「＋」→「ファイル」で送ってください。相手はダウンロードして見ます（受け取ったファイルには保存期間があります）。
+    </p>
+  );
+}
+
 const mmss = (sec: number) => `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒`;
 /**
  * 残り時間の表示：細かい秒は出さず「約◯分」（1分未満は「1分以内」）。
@@ -213,6 +225,7 @@ export function Export({ query }: { query: string }) {
               {videoSecs == null && '（動画の長さを測っています…）'}
             </small>
           </p>
+          {phase.kind === 'ready' && estimate != null && Math.round(estimate) > LINE_LIMIT_SEC && <LineLengthNote />}
         </section>
 
         {phase.kind === 'ready' && (
@@ -326,6 +339,7 @@ export function Export({ query }: { query: string }) {
 
               {phase.result.downgraded && '（この端末では高画質に対応していないため、標準画質で書き出しました）'}
             </p>
+            {Math.round(phase.result.durationSec) > LINE_LIMIT_SEC && <LineLengthNote />}
             <ExportCheck result={phase.result} />
             {leftWhileWorking && effectiveMode === 'realtime' && (
               <p className="error small">録画中にアプリから離れたため、動画の一部が止まって見えるかもしれません。おかしければ、もう一度書き出してください。</p>
