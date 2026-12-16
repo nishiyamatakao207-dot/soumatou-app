@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { listDatedItems } from '../data/repository';
 import { describeFilter, filterFromQuery, toMemoryFilter } from '../lib/filter';
-import { buildSlides, type Slide } from '../lib/movie';
+import { FADE_MS, buildSlides, type Slide } from '../lib/movie';
 import { useSetting } from '../lib/settings';
 import type { ExportCaps, ExportProgress, ExportResult } from '../lib/exporter';
 import { BgmPicker } from '../components/BgmPicker';
@@ -49,6 +49,7 @@ export function Export({ query }: { query: string }) {
   const [showDate, setShowDate] = useSetting('showDate');
   const [bgm] = useSetting('bgm');
   const [videoSound, setVideoSound] = useSetting('exportVideoSound');
+  const [fit5, setFit5] = useSetting('exportFit5min');
   const [shape] = useSetting('photoShape');
   const [seasonMode] = useSetting('seasonMode');
   const [photoMotion] = useSetting('photoMotion');
@@ -68,10 +69,17 @@ export function Export({ query }: { query: string }) {
       setVideoSecs(await m.measureVideoSecs(list));
     })();
   }, [filter]);
+  /** 「5分以内に収める」がオンのとき：収まるよう写真の表示時間を自動で短くした結果 */
+  const fit = useMemo(
+    () => (fit5 && ex && slides?.length ? ex.fitTiming(slides, timing, videoSecs) : undefined),
+    [fit5, ex, slides, timing.sec, timing.autoLong, videoSecs], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** 書き出しに使う表示時間 */
+  const exportTiming = fit?.timing ?? timing;
   /** できあがる動画の長さの目安（表示時間を変えると、すぐ計算し直す） */
   const estimate = useMemo(
-    () => (ex && slides ? ex.estimateDurationSec(slides, timing, videoSecs) : undefined),
-    [ex, slides, timing.sec, timing.autoLong, videoSecs], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (fit ? fit.sec : ex && slides ? ex.estimateDurationSec(slides, timing, videoSecs) : undefined),
+    [fit, ex, slides, timing.sec, timing.autoLong, videoSecs], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const hasVideos = !!slides?.some((s) => s.media?.kind === 'video' && !s.media.missing);
@@ -136,7 +144,7 @@ export function Export({ query }: { query: string }) {
         bgm,
         videoSound,
         shape,
-        timing,
+        timing: exportTiming,
         seasonMode,
         photoMotion,
         captionFont,
@@ -209,7 +217,9 @@ export function Export({ query }: { query: string }) {
           <p className="export-length">
             できあがる動画の長さ：{estimate == null ? '計算中…' : `約${mmss(estimate)}`}
             <small>
-              写真1枚 {timing.sec}秒{timing.autoLong ? '（字幕が長い写真は少し長め）' : ''}・動画素材はその長さで計算
+              写真1枚 {fit?.changed ? `約${exportTiming.sec}秒（5分以内に収めるため自動で短く）` : `${timing.sec}秒`}
+              {exportTiming.autoLong ? '（字幕が長い写真は少し長め）' : ''}・
+              {fit?.videoCut ? `動画素材は最長${Math.round(((exportTiming.videoMaxMs ?? 0) - FADE_MS) / 1000)}秒ほどで次へ` : '動画素材はその長さで計算'}
               {videoSecs == null && '（動画の長さを測っています…）'}
             </small>
           </p>
@@ -220,6 +230,15 @@ export function Export({ query }: { query: string }) {
             <section className="setting">
               <PhotoTimePicker />
             </section>
+            <label className="switch dark">
+              <input type="checkbox" checked={fit5} onChange={(e) => setFit5(e.target.checked)} />
+              <span>5分以内に収める（写真1枚の表示時間を自動で短くします）</span>
+            </label>
+            {fit && !fit.fits && (
+              <p className="error small export-warn">
+                ⚠ 写真1枚を3秒、動画素材を短くしても5分に収まりません（約{mmss(fit.sec)}）。あと約{fit.removeCount}枚減らすと収まります。このままでも書き出せます。
+              </p>
+            )}
             <BgmPicker />
             <label className="switch dark">
               <input type="checkbox" checked={showDate} onChange={(e) => setShowDate(e.target.checked)} />

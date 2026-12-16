@@ -29,6 +29,8 @@ export interface Settings {
   exportMode: ExportMode;
   /** 動画の書き出し：動画素材の元の音（子どもの声など）を入れる */
   exportVideoSound: boolean;
+  /** 書き出しで、写真の表示時間を自動で短くして5分以内に収める */
+  exportFit5min: boolean;
   /** 写真1枚の表示時間（秒） */
   photoSec: number;
   /** 字幕が長い写真は、自動で表示時間を延ばす */
@@ -45,7 +47,7 @@ export interface Settings {
   captionFont: CaptionFont;
 }
 
-const DEFAULTS: Settings = { showDate: true, bgm: 'yasuragi', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle', captionFont: 'default' };
+const DEFAULTS: Settings = { showDate: true, bgm: 'yasuragi', customBgmName: '', lastTags: [], dailyDigest: true, onThisDay: true, photoShape: 'circle', exportQuality: 'standard', exportMode: 'encode', exportVideoSound: true, exportFit5min: false, photoSec: 7, autoLongCaption: true, videoCompress: true, cardMark: true, seasonMode: 'auto', photoMotion: 'gentle', captionFont: 'default' };
 
 /** 画面の外（起動時の判定など）から設定を読む */
 export const readSetting = <K extends keyof Settings>(key: K): Settings[K] => read()[key];

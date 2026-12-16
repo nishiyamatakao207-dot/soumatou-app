@@ -41,6 +41,8 @@ export interface PhotoTiming {
   sec: number;
   /** 字幕が長い写真は、読み切れるよう自動で延ばす */
   autoLong: boolean;
+  /** 動画素材を何ミリ秒で次へ進めるか（フェード分を含む）。ふだんは VIDEO_MAX_MS。「5分以内に収める」で短くすることがある */
+  videoMaxMs?: number;
 }
 export const DEFAULT_TIMING: PhotoTiming = { sec: PHOTO_MS / 1000, autoLong: true };
 export const PHOTO_SEC_MIN = 3;
@@ -68,7 +70,7 @@ export const photoDwell = (slide?: Slide, t: PhotoTiming = DEFAULT_TIMING) => ph
 
 /** 漂う動き（CSS の float アニメーション）の長さ */
 export const driftMs = (slide: Slide, t: PhotoTiming = DEFAULT_TIMING) =>
-  (slide.media?.kind === 'video' ? VIDEO_MAX_MS : photoDwell(slide, t)) + FADE_MS * 2;
+  (slide.media?.kind === 'video' ? (t.videoMaxMs ?? VIDEO_MAX_MS) : photoDwell(slide, t)) + FADE_MS * 2;
 
 /** スライドごとに毎回同じになる乱数（戻っても同じ位置に出る） */
 export function seeded(key: string) {

@@ -25,6 +25,8 @@ import {
   photoIntervalMs,
   VIDEO_MAX_MS,
   driftMs,
+  PHOTO_SEC_MAX,
+  PHOTO_SEC_MIN,
   photoDwell,
   place,
   type Placement,
@@ -196,7 +198,8 @@ function schedule(slides: Slide[], videoSec: Map<number, number>, pt: PhotoTimin
   let t = OPEN_MS;
   slides.forEach((s, i) => {
     const sec = videoSec.get(i);
-    const d = s.media?.kind === 'video' ? (sec ? Math.min(VIDEO_MAX_MS, sec * 1000 + FADE_MS) : VIDEO_MAX_MS) : photoDwell(s, pt);
+    const vmax = pt.videoMaxMs ?? VIDEO_MAX_MS;
+    const d = s.media?.kind === 'video' ? (sec ? Math.min(vmax, sec * 1000 + FADE_MS) : vmax) : photoDwell(s, pt);
     start.push(t);
     dwell.push(d);
     t += d - FADE_MS; // 次の写真は、前の写真のフェードと重ねて出る
@@ -209,6 +212,69 @@ function schedule(slides: Slide[], videoSec: Map<number, number>, pt: PhotoTimin
 export function estimateDurationSec(slides: Slide[], pt: PhotoTiming, videoSec = new Map<number, number>()): number {
   if (!slides.length) return 0;
   return Math.round(schedule(slides, videoSec, pt).total / 1000);
+}
+
+/** 「5分以内に収める」の上限（秒） */
+export const FIT_LIMIT_SEC = 5 * 60;
+/** 収めるときに、動画素材を短くする下限（フェード分を含めたミリ秒。映る時間はだいたい4秒） */
+const FIT_VIDEO_MIN_MS = 6000;
+
+export interface FitResult {
+  /** 書き出しに使う表示時間（収めるために短くしたもの。もとから収まるときは、そのまま） */
+  timing: PhotoTiming;
+  /** 長さの目安（秒） */
+  sec: number;
+  /** 上限に収まったか */
+  fits: boolean;
+  /** 表示時間などを変えたか */
+  changed: boolean;
+  /** 動画素材を短くしたか */
+  videoCut: boolean;
+  /** 収まらないとき、あと何枚減らせば収まるかの目安 */
+  removeCount: number;
+}
+
+/**
+ * 動画全体が limitSec 秒以内になるよう、写真1枚の表示時間を自動で短くする。
+ * 順番：①写真の秒数を下限（3秒）まで縮める（字幕の自動延長はそのまま）
+ * ②字幕の自動延長をやめる ③動画素材を短くする（下限 FIT_VIDEO_MIN_MS）
+ * それでも超えるときは、いちばん縮めた形で返し、何枚減らせば収まるかを添える。
+ */
+export function fitTiming(slides: Slide[], pt: PhotoTiming, videoSec = new Map<number, number>(), limitSec = FIT_LIMIT_SEC): FitResult {
+  const limit = limitSec * 1000;
+  const len = (t: PhotoTiming) => (slides.length ? schedule(slides, videoSec, t).total : 0);
+  const done = (t: PhotoTiming, videoCut: boolean): FitResult => {
+    const total = len(t);
+    const over = total - limit;
+    return {
+      timing: t,
+      sec: Math.round(total / 1000),
+      fits: over <= 0,
+      changed: t !== pt,
+      videoCut,
+      removeCount: over > 0 ? Math.ceil(over / (PHOTO_SEC_MIN * 1000)) : 0,
+    };
+  };
+  if (len(pt) <= limit) return done(pt, false);
+  const top = Math.min(PHOTO_SEC_MAX, Math.max(PHOTO_SEC_MIN, pt.sec));
+  // 0.1秒きざみで、収まるいちばん長い秒数を探す
+  const tryPhotos = (autoLong: boolean, videoMaxMs?: number) => {
+    for (let ds = Math.round(top * 10); ds >= PHOTO_SEC_MIN * 10; ds--) {
+      const t: PhotoTiming = { ...pt, sec: ds / 10, autoLong, videoMaxMs };
+      if (len(t) <= limit) return t;
+    }
+    return null;
+  };
+  const a = (pt.autoLong && tryPhotos(true)) || tryPhotos(false);
+  if (a) return done(a, false);
+  // 写真を3秒にしても超える：動画素材を短くする（1秒きざみ）
+  const base: PhotoTiming = { ...pt, sec: PHOTO_SEC_MIN, autoLong: false };
+  for (let v = VIDEO_MAX_MS - 1000; v >= FIT_VIDEO_MIN_MS; v -= 1000) {
+    const t = { ...base, videoMaxMs: v };
+    if (len(t) <= limit) return done(t, true);
+  }
+  const hasVideo = slides.some((s) => s.media?.kind === 'video');
+  return done(hasVideo ? { ...base, videoMaxMs: FIT_VIDEO_MIN_MS } : base, hasVideo);
 }
 
 /** 動画素材の長さ（秒）を測る（書き出す前の長さの目安を正確にするため） */
